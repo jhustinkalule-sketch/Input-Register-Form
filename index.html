@@ -1,0 +1,1030 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NCFG — Farm Input Records System</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --primary: #1b5e20;
+      --primary-light: #2e7d32;
+      --bg: #f4f6f5;
+      --card: #ffffff;
+      --text: #1f2933;
+      --muted: #616e7c;
+      --border: #d9e2ec;
+      --danger: #c62828;
+      --info: #0277bd;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    header {
+      background: var(--primary); color: #fff; padding: 14px 20px;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+    }
+    header h1 { margin: 0; font-size: 1.15rem; }
+    .badge {
+      background: rgba(255,255,255,0.2); padding: 4px 10px; border-radius: 999px;
+      font-size: 0.8rem; font-weight: 600;
+    }
+    .container { max-width: 1100px; margin: 24px auto; padding: 0 16px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 22px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    }
+    .auth-box { max-width: 440px; margin: 36px auto; }
+    .wizard-box { max-width: 560px; margin: 24px auto; }
+    .tabs { display: flex; border-bottom: 1px solid var(--border); margin-bottom: 18px; }
+    .tab-btn {
+      flex: 1; padding: 10px 6px; border: none; background: none; cursor: pointer;
+      font-weight: 600; font-size: 0.85rem; color: var(--muted); border-bottom: 3px solid transparent;
+    }
+    .tab-btn.active { color: var(--primary); border-bottom-color: var(--primary); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+    label { display: block; font-size: 0.9rem; font-weight: 600; margin-bottom: 6px; }
+    input, select {
+      width: 100%; padding: 11px 12px; border: 1px solid var(--border); border-radius: 6px;
+      font-size: 0.96rem; background: #fff;
+    }
+    input:focus, select:focus { outline: 2px solid var(--primary-light); border-color: transparent; }
+    button {
+      background: var(--primary); color: #fff; border: none; padding: 10px 16px;
+      border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 0.92rem;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    button:hover { background: var(--primary-light); }
+    button.secondary { background: #486581; }
+    button.secondary:hover { background: #334e68; }
+    button.outline { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,0.65); }
+    button.outline.active-nav { background: #fff; color: var(--primary); border-color: #fff; }
+    .icon-btn {
+      background: transparent; color: var(--text); padding: 4px; border-radius: 6px;
+    }
+    .icon-btn:hover { background: #eef2f6; }
+    .icon-btn.edit:hover { color: var(--info); }
+    .icon-btn.delete:hover { color: var(--danger); }
+
+    .step-indicator {
+      font-size: 0.82rem; font-weight: 700; color: var(--primary);
+      text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;
+    }
+    .progress-bar {
+      height: 6px; background: #e4e7eb; border-radius: 999px; overflow: hidden; margin-bottom: 18px;
+    }
+    .progress-fill { height: 100%; background: var(--primary); transition: width 0.25s ease; }
+    .wizard-nav { display: flex; justify-content: space-between; margin-top: 20px; gap: 10px; }
+
+    .toolbar {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 10px; margin-bottom: 14px;
+    }
+    .filters { display: flex; gap: 10px; flex-wrap: wrap; flex: 1; }
+    .filters input { max-width: 240px; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { border: 1px solid var(--border); padding: 10px; text-align: left; }
+    th { background: #eef2f6; font-weight: 700; white-space: nowrap; padding: 10px 14px; }
+    .actions-column, .actions-cell { width: 84px; min-width: 84px; max-width: 84px; text-align: center; }
+    .actions-cell { white-space: nowrap; }
+    .actions-wrap { display: inline-flex; align-items: center; gap: 6px; }
+    .auth-links, footer { text-align: center; font-size: 0.88rem; color: var(--muted); }
+    .auth-links { margin: 14px 0 0; }
+    a { color: var(--primary); font-weight: 600; cursor: pointer; }
+    a:hover { color: var(--primary-light); }
+    footer { padding: 0 16px 24px; }
+    tr:nth-child(even) { background: #fafbfc; }
+    .msg { padding: 10px 12px; border-radius: 6px; margin-bottom: 14px; font-size: 0.9rem; display: none; }
+    .msg.error { background: #ffebee; color: var(--danger); display: block; }
+    .msg.success { background: #e8f5e9; color: var(--primary); display: block; }
+    .hidden { display: none !important; }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.45);
+      display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50;
+    }
+    .modal { background: #fff; border-radius: 10px; max-width: 520px; width: 100%; padding: 20px; max-height: 90vh; overflow-y: auto; }
+
+    @media print {
+      @page { size: landscape; margin: 12mm; }
+      body { background: #fff; }
+      header, #form-view, .toolbar, .no-print { display: none !important; }
+      .card { border: none; box-shadow: none; padding: 0; margin: 0; }
+      table { font-size: 10pt; }
+      th, td { border: 1px solid #333; padding: 6px 8px; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>NCFG Farm Input Records</h1>
+  <div id="user-controls" class="hidden" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+    <button type="button" id="nav-form-btn" class="outline active-nav" onclick="switchPage('form')">Input Form</button>
+    <button type="button" id="nav-table-btn" class="outline" onclick="switchPage('table')">Records Table</button>
+    <span id="role-badge" class="badge"></span>
+    <button type="button" class="outline" onclick="handleLogout()">Sign Out</button>
+  </div>
+</header>
+
+<div class="container">
+
+  <!-- AUTHENTICATION SCREEN -->
+  <div id="auth-view" class="card auth-box">
+    <div class="tabs">
+      <button type="button" id="tab-worker" class="tab-btn active" onclick="switchAuthTab('worker')">Worker Login</button>
+      <button type="button" id="tab-admin" class="tab-btn" onclick="switchAuthTab('admin')">Admin Login</button>
+    </div>
+
+    <div id="auth-msg" class="msg"></div>
+
+    <!-- Worker Login -->
+    <form id="worker-login-form" onsubmit="loginWorker(event)">
+      <p style="font-size:0.88rem; color:var(--muted); margin-top:0;">
+        Sign in with your worker username and password.
+      </p>
+      <div style="margin-bottom:12px;">
+        <label for="worker-username">Username</label>
+        <input type="text" id="worker-username" autocomplete="username" placeholder="Enter your username" required />
+      </div>
+      <div style="margin-bottom:14px;">
+        <label for="worker-pass">Password</label>
+        <input type="password" id="worker-pass" autocomplete="current-password" placeholder="Enter your password" required />
+      </div>
+      <button type="submit" id="worker-login-btn" style="width:100%; justify-content:center;">Enter Farm Records</button>
+      <p class="auth-links"><a href="#" onclick="showWorkerSignup(event)">Create account</a></p>
+    </form>
+
+    <!-- Worker Account Creation -->
+    <form id="worker-signup-form" class="hidden" onsubmit="signupWorker(event)">
+      <p style="font-size:0.88rem; color:var(--muted); margin-top:0;">
+        Create a worker account with a username and password.
+      </p>
+      <div style="margin-bottom:12px;">
+        <label for="signup-username">Username</label>
+        <input type="text" id="signup-username" autocomplete="username" placeholder="Choose a username" required />
+      </div>
+      <div style="margin-bottom:14px;">
+        <label for="signup-pass">Password</label>
+        <input type="password" id="signup-pass" minlength="6" autocomplete="new-password" placeholder="Choose a password (min. 6 characters)" required />
+      </div>
+      <button type="submit" id="worker-signup-btn" style="width:100%; justify-content:center;">Create Account</button>
+      <p class="auth-links"><a href="#" onclick="showWorkerLogin(event)">Back to Worker Login</a></p>
+    </form>
+
+    <!-- 3. Admin Login -->
+    <form id="admin-login-form" class="hidden" onsubmit="loginAdmin(event)">
+      <p style="font-size:0.88rem; color:var(--muted); margin-top:0;">
+        Administrators: Sign in with your registered email and password.
+      </p>
+      <div style="margin-bottom:12px;">
+        <label for="admin-email">Admin Email</label>
+        <input type="email" id="admin-email" placeholder="admin@gmail.com" required />
+      </div>
+      <div style="margin-bottom:14px;">
+        <label for="admin-pass">Password</label>
+        <input type="password" id="admin-pass" placeholder="Enter admin password" required />
+      </div>
+      <button type="submit" id="admin-login-btn" style="width:100%; justify-content:center;">Sign In as Admin</button>
+    </form>
+  </div>
+
+  <!-- PAGE 1: STEP-BY-STEP WIZARD FORM -->
+  <div id="form-view" class="hidden">
+    <div class="card wizard-box">
+      <div id="step-label" class="step-indicator">Step 1 of 6</div>
+      <div class="progress-bar"><div id="progress-fill" class="progress-fill" style="width:16.6%;"></div></div>
+
+      <div id="form-msg" class="msg"></div>
+
+      <form id="wizard-form" onsubmit="handleWizardSubmit(event)">
+        <!-- Step 1: Date -->
+        <div class="wizard-step" data-step="0">
+          <label for="record_date">Date</label>
+          <input type="date" id="record_date" />
+        </div>
+
+        <!-- Step 2: Name of Asset -->
+        <div class="wizard-step hidden" data-step="1">
+          <label for="asset_name">Name of Asset</label>
+          <input type="text" id="asset_name" placeholder="e.g., NPK Fertilizer, Maize Seed" />
+        </div>
+
+        <!-- Step 3: Category of Asset (Open text input) -->
+        <div class="wizard-step hidden" data-step="2">
+          <label for="category_of_asset">Category of Asset</label>
+          <input type="text" id="category_of_asset" placeholder="Type the asset category (e.g., Fertilizer, Seeds, Tools)" />
+        </div>
+
+        <!-- Step 4: Quantity -->
+        <div class="wizard-step hidden" data-step="3">
+          <label for="quantity">Quantity</label>
+          <input type="text" id="quantity" placeholder="e.g., 20 Bags, 50 Litres" />
+        </div>
+
+        <!-- Step 5: Purpose (Must describe reason, not numbers only) -->
+        <div class="wizard-step hidden" data-step="4">
+          <label for="purpose">Purpose</label>
+          <input type="text" id="purpose" placeholder="Reason why this asset was recorded (e.g., Planting Block A)" />
+        </div>
+
+        <!-- Step 6: In-charge -->
+        <div class="wizard-step hidden" data-step="5">
+          <label for="in_charge">In-charge</label>
+          <input type="text" id="in_charge" placeholder="Name of person in charge" />
+        </div>
+
+        <div class="wizard-nav">
+          <button type="button" id="back-btn" class="secondary hidden" onclick="prevStep()">Back</button>
+          <div style="margin-left:auto; display:flex; gap:8px;">
+            <button type="button" id="next-btn" onclick="nextStep()">Next</button>
+            <button type="submit" id="submit-btn" class="hidden">Submit</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- PAGE 2: SEPARATE RECORDS TABLE VIEW -->
+  <div id="table-view" class="hidden">
+    <div class="card">
+      <div id="table-msg" class="msg"></div>
+
+      <div class="toolbar">
+        <div class="filters">
+          <input type="text" id="search-box" placeholder="Search asset, category, purpose, in-charge..." oninput="renderTable()" />
+          <input type="date" id="filter-date" onchange="renderTable()" title="Filter by Date" />
+        </div>
+
+        <div id="admin-actions" class="hidden" style="display:flex; gap:8px;">
+          <button type="button" class="secondary" onclick="window.print()">Print Sheet</button>
+          <button type="button" onclick="downloadCSV()">Download Excel (CSV)</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table id="records-table">
+          <thead>
+            <tr>
+              <th>Name of Asset</th>
+              <th>Category of Asset</th>
+              <th>Quantity</th>
+              <th>Purpose</th>
+              <th>In-charge</th>
+              <th>Date</th>
+              <th>Logged By</th>
+              <th id="action-col" class="actions-column hidden no-print">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="records-body">
+            <tr><td colspan="8" style="text-align:center;">Loading records...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="manage-users-card" class="card hidden">
+      <h2 style="margin-top:0;">Manage Users</h2>
+      <div id="users-msg" class="msg"></div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Username</th>
+              <th>Email</th>
+              <th>Role</th>
+              <th class="actions-column">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="users-body">
+            <tr><td colspan="4" style="text-align:center;">Loading users...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<footer><a href="#" onclick="openTerms(event)">Terms &amp; Conditions</a></footer>
+
+<!-- ADMIN EDIT MODAL -->
+<div id="edit-modal" class="modal-backdrop hidden">
+  <div class="modal">
+    <h3 style="margin-top:0;">Edit Input Record</h3>
+    <div id="edit-msg" class="msg"></div>
+    <form id="edit-form" onsubmit="saveEdit(event)">
+      <input type="hidden" id="edit-id" />
+      <div class="grid">
+        <div>
+          <label for="edit-asset">Name of Asset</label>
+          <input type="text" id="edit-asset" required />
+        </div>
+        <div>
+          <label for="edit-category">Category of Asset</label>
+          <input type="text" id="edit-category" required />
+        </div>
+        <div>
+          <label for="edit-quantity">Quantity</label>
+          <input type="text" id="edit-quantity" required />
+        </div>
+        <div>
+          <label for="edit-purpose">Purpose</label>
+          <input type="text" id="edit-purpose" required />
+        </div>
+        <div>
+          <label for="edit-incharge">In-charge</label>
+          <input type="text" id="edit-incharge" required />
+        </div>
+        <div>
+          <label for="edit-date">Date</label>
+          <input type="date" id="edit-date" required />
+        </div>
+      </div>
+      <div style="margin-top:16px; display:flex; gap:10px; justify-content:flex-end;">
+        <button type="button" class="secondary" onclick="closeEditModal()">Cancel</button>
+        <button type="submit" id="save-edit-btn">Save Changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- USER ROLE EDIT MODAL -->
+<div id="user-edit-modal" class="modal-backdrop hidden">
+  <div class="modal">
+    <h3 style="margin-top:0;">Edit User Role</h3>
+    <form id="user-edit-form" onsubmit="saveUserRole(event)">
+      <input type="hidden" id="edit-user-index" />
+      <label for="edit-user-role">Role</label>
+      <select id="edit-user-role" required></select>
+      <div style="margin-top:16px; display:flex; gap:10px; justify-content:flex-end;">
+        <button type="button" class="secondary" onclick="closeUserEditModal()">Cancel</button>
+        <button type="submit" id="save-user-role-btn">Save Role</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- TERMS AND CONDITIONS MODAL -->
+<div id="terms-modal" class="modal-backdrop hidden">
+  <div class="modal">
+    <h3 style="margin-top:0;">Terms &amp; Conditions</h3>
+    <ul>
+      <li>Users are responsible for entering accurate and complete farm input records.</li>
+      <li>Workers can create records and view the records table. Admin roles can manage records and users according to their permissions.</li>
+      <li>Admins can edit and delete farm records and manage user roles. Super admins can assign the super admin role.</li>
+      <li>Account and record data is used to operate and maintain the farm records system.</li>
+    </ul>
+    <div style="display:flex; justify-content:flex-end;">
+      <button type="button" onclick="closeTerms()">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- SVG ICONS -->
+<svg style="display:none;" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="icon-edit" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 20h9"></path>
+    <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+  </symbol>
+  <symbol id="icon-delete" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <polyline points="3 6 5 6 21 6"></polyline>
+    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+    <path d="M10 11v6"></path>
+    <path d="M14 11v6"></path>
+    <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+  </symbol>
+</svg>
+
+<script>
+  const SUPABASE_URL = "https://nndyzuouebdagmlysxhn.supabase.co";
+  const SUPABASE_ANON_KEY = "sb_publishable_CaJ83iT6x1RCQHKuHsoHfA_ZpfXPbaI";
+  const WORKER_EMAIL_DOMAIN = "@workers.ncfg.local";
+
+  const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  let currentUser = null;
+  let isAdmin = false;
+  let isSuperAdmin = false;
+  let allRecords = [];
+  let allUsers = [];
+  let currentStep = 0;
+  const totalSteps = 6;
+
+  function setTodayDefaultDate() {
+    const today = new Date();
+    const yyyy = today.getFullYear();
+    const mm = String(today.getMonth() + 1).padStart(2, "0");
+    const dd = String(today.getDate()).padStart(2, "0");
+    document.getElementById("record_date").value = `${yyyy}-${mm}-${dd}`;
+  }
+
+  setTodayDefaultDate();
+  updateWizardUI();
+
+  function switchAuthTab(tab) {
+    document.getElementById("auth-msg").className = "msg";
+    document.getElementById("tab-worker").classList.toggle("active", tab === "worker");
+    document.getElementById("tab-admin").classList.toggle("active", tab === "admin");
+
+    document.getElementById("worker-login-form").classList.toggle("hidden", tab !== "worker");
+    document.getElementById("worker-signup-form").classList.add("hidden");
+    document.getElementById("admin-login-form").classList.toggle("hidden", tab !== "admin");
+  }
+
+  function showWorkerSignup(e) {
+    e.preventDefault();
+    document.getElementById("auth-msg").className = "msg";
+    document.getElementById("tab-worker").classList.add("active");
+    document.getElementById("tab-admin").classList.remove("active");
+    document.getElementById("worker-login-form").classList.add("hidden");
+    document.getElementById("worker-signup-form").classList.remove("hidden");
+    document.getElementById("admin-login-form").classList.add("hidden");
+  }
+
+  function showWorkerLogin(e) {
+    e.preventDefault();
+    switchAuthTab("worker");
+  }
+
+  function switchPage(page) {
+    document.getElementById("form-msg").className = "msg";
+    document.getElementById("table-msg").className = "msg";
+
+    const showForm = page === "form";
+    document.getElementById("form-view").classList.toggle("hidden", !showForm);
+    document.getElementById("table-view").classList.toggle("hidden", showForm);
+    document.getElementById("nav-form-btn").classList.toggle("active-nav", showForm);
+    document.getElementById("nav-table-btn").classList.toggle("active-nav", !showForm);
+
+    if (!showForm) {
+      loadRecords();
+      if (isAdmin) loadUsers();
+    }
+  }
+
+  function showMsg(elId, text, type) {
+    const el = document.getElementById(elId);
+    el.textContent = text;
+    el.className = `msg ${type}`;
+  }
+
+  function isValidDateValue(value) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (!match) return false;
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    return date.getUTCFullYear() === year &&
+      date.getUTCMonth() === month - 1 &&
+      date.getUTCDate() === day;
+  }
+
+  function isTextOnly(value) {
+    return !/\d/.test(value) && /[a-zA-Z]/.test(value);
+  }
+
+  // Validate individual step before moving Next or Submitting
+  function validateStep(stepIndex) {
+    const valDate = document.getElementById("record_date").value.trim();
+    const valAsset = document.getElementById("asset_name").value.trim();
+    const valCat = document.getElementById("category_of_asset").value.trim();
+    const valQty = document.getElementById("quantity").value.trim();
+    const valPurpose = document.getElementById("purpose").value.trim();
+    const valInCharge = document.getElementById("in_charge").value.trim();
+
+    if (stepIndex === 0 && !isValidDateValue(valDate)) {
+      showMsg("form-msg", "Warning: Please select a valid Date.", "error");
+      return false;
+    }
+    if (stepIndex === 1 && (!valAsset || !isTextOnly(valAsset))) {
+      showMsg("form-msg", "Warning: Name of Asset is required and must contain letters without digits.", "error");
+      return false;
+    }
+    if (stepIndex === 2 && (!valCat || !/[a-zA-Z]/.test(valCat))) {
+      showMsg("form-msg", "Warning: Category of Asset is required and must contain text.", "error");
+      return false;
+    }
+    if (stepIndex === 3 && !valQty) {
+      showMsg("form-msg", "Warning: Quantity is required.", "error");
+      return false;
+    }
+    if (stepIndex === 4 && (!valPurpose || !isTextOnly(valPurpose))) {
+      showMsg("form-msg", "Warning: Purpose is required and must contain letters without digits.", "error");
+      return false;
+    }
+    if (stepIndex === 5 && (!valInCharge || !isTextOnly(valInCharge))) {
+      showMsg("form-msg", "Warning: In-charge is required and must contain letters without digits.", "error");
+      return false;
+    }
+
+    document.getElementById("form-msg").className = "msg";
+    return true;
+  }
+
+  function updateWizardUI() {
+    document.querySelectorAll(".wizard-step").forEach((el, idx) => {
+      el.classList.toggle("hidden", idx !== currentStep);
+    });
+    document.getElementById("step-label").textContent = `Step ${currentStep + 1} of ${totalSteps}`;
+    document.getElementById("progress-fill").style.width = `${((currentStep + 1) / totalSteps) * 100}%`;
+
+    document.getElementById("back-btn").classList.toggle("hidden", currentStep === 0);
+    const isLast = currentStep === totalSteps - 1;
+    document.getElementById("next-btn").classList.toggle("hidden", isLast);
+    document.getElementById("submit-btn").classList.toggle("hidden", !isLast);
+  }
+
+  function nextStep() {
+    if (!validateStep(currentStep)) return;
+    if (currentStep < totalSteps - 1) {
+      currentStep++;
+      updateWizardUI();
+    }
+  }
+
+  function prevStep() {
+    document.getElementById("form-msg").className = "msg";
+    if (currentStep > 0) {
+      currentStep--;
+      updateWizardUI();
+    }
+  }
+
+  async function loginWorker(e) {
+    e.preventDefault();
+    const btn = document.getElementById("worker-login-btn");
+    btn.disabled = true;
+    const loginName = document.getElementById("worker-username").value.trim().toLowerCase();
+    const password = document.getElementById("worker-pass").value;
+    const email = loginName.includes("@") ? loginName : `${loginName}${WORKER_EMAIL_DOMAIN}`;
+    const { error } = await db.auth.signInWithPassword({ email, password });
+
+    btn.disabled = false;
+    if (error) {
+      showMsg("auth-msg", "Invalid worker password. Please try again.", "error");
+      return;
+    }
+    document.getElementById("worker-username").value = "";
+    document.getElementById("worker-pass").value = "";
+    await initSession();
+  }
+
+  async function signupWorker(e) {
+    e.preventDefault();
+    const btn = document.getElementById("worker-signup-btn");
+    btn.disabled = true;
+    const cleanUsername = document.getElementById("signup-username").value.trim().toLowerCase();
+    const password = document.getElementById("signup-pass").value;
+    if (!cleanUsername) {
+      btn.disabled = false;
+      showMsg("auth-msg", "Enter a username to create your account.", "error");
+      return;
+    }
+    const syntheticEmail = `${cleanUsername}${WORKER_EMAIL_DOMAIN}`;
+
+    const { data, error } = await db.auth.signUp({
+      email: syntheticEmail,
+      password,
+      options: { data: { username: cleanUsername, full_name: cleanUsername } }
+    });
+    btn.disabled = false;
+
+    if (error) {
+      showMsg("auth-msg", error.message, "error");
+      return;
+    }
+
+    if (data.session) {
+      await initSession();
+    } else {
+      document.getElementById("signup-pass").value = "";
+      switchAuthTab("worker");
+      showMsg("auth-msg", "Account created. Return to Worker Login to sign in. If email confirmation is enabled, an administrator must confirm the account.", "success");
+    }
+  }
+
+  async function loginAdmin(e) {
+    e.preventDefault();
+    const btn = document.getElementById("admin-login-btn");
+    btn.disabled = true;
+    const email = document.getElementById("admin-email").value.trim();
+    const password = document.getElementById("admin-pass").value;
+
+    const { error } = await db.auth.signInWithPassword({ email, password });
+    btn.disabled = false;
+
+    if (error) {
+      showMsg("auth-msg", error.message, "error");
+      return;
+    }
+    document.getElementById("admin-pass").value = "";
+    await initSession();
+  }
+
+  async function handleLogout() {
+    await db.auth.signOut();
+    currentUser = null;
+    isAdmin = false;
+    isSuperAdmin = false;
+    allRecords = [];
+    allUsers = [];
+    currentStep = 0;
+    updateWizardUI();
+    document.getElementById("form-view").classList.add("hidden");
+    document.getElementById("table-view").classList.add("hidden");
+    document.getElementById("user-controls").classList.add("hidden");
+    document.getElementById("auth-view").classList.remove("hidden");
+  }
+
+  async function initSession() {
+    const { data: { session } } = await db.auth.getSession();
+    if (!session) return;
+
+    currentUser = session.user;
+
+    const { data: appUsers, error } = await db.from("app_users").select("*");
+
+    if (error) {
+      showMsg("auth-msg", `Could not load your account role: ${error.message}`, "error");
+      return;
+    }
+
+    const appUser = (appUsers || []).find(user =>
+      user.id === currentUser.id ||
+      user.user_id === currentUser.id ||
+      (user.email && String(user.email).toLowerCase() === String(currentUser.email || "").toLowerCase())
+    );
+    const role = String(appUser?.role || "worker").toLowerCase();
+    isAdmin = role === "admin" || role === "super_admin";
+    isSuperAdmin = role === "super_admin";
+
+    document.getElementById("auth-view").classList.add("hidden");
+    document.getElementById("user-controls").classList.remove("hidden");
+
+    document.getElementById("role-badge").textContent = `${role.replace("_", " ")} (${currentUser.email})`;
+
+    document.getElementById("admin-actions").classList.toggle("hidden", !isAdmin);
+    document.getElementById("manage-users-card").classList.toggle("hidden", !isAdmin);
+    document.getElementById("action-col").classList.toggle("hidden", !isAdmin);
+
+    currentStep = 0;
+    updateWizardUI();
+    switchPage("form");
+  }
+
+  async function handleWizardSubmit(e) {
+    e.preventDefault();
+    // Validate all steps before saving
+    for (let i = 0; i < totalSteps; i++) {
+      if (!validateStep(i)) {
+        currentStep = i;
+        updateWizardUI();
+        return;
+      }
+    }
+
+    const btn = document.getElementById("submit-btn");
+    btn.disabled = true;
+
+    const payload = {
+      record_date: document.getElementById("record_date").value,
+      asset_name: document.getElementById("asset_name").value.trim(),
+      category: document.getElementById("category_of_asset").value.trim(),
+      quantity: document.getElementById("quantity").value.trim(),
+      purpose: document.getElementById("purpose").value.trim(),
+      in_charge: document.getElementById("in_charge").value.trim(),
+      submitted_by: currentUser.email
+    };
+
+    const { error } = await db.from("input_records").insert([payload]);
+    btn.disabled = false;
+
+    if (error) {
+      showMsg("form-msg", "Error saving record: " + error.message, "error");
+      return;
+    }
+
+    document.getElementById("wizard-form").reset();
+    setTodayDefaultDate();
+    currentStep = 0;
+    updateWizardUI();
+
+    // Move cleanly to the separate Records Table view after submission
+    switchPage("table");
+    showMsg("table-msg", "Record submitted. The records table is up to date.", "success");
+  }
+
+  async function loadRecords() {
+    const { data, error } = await db
+      .from("input_records")
+      .select("*")
+      .order("record_date", { ascending: false })
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      document.getElementById("records-body").innerHTML =
+        `<tr><td colspan="8" style="color:#c62828;">Error loading records: ${escapeHtml(error.message)}</td></tr>`;
+      return;
+    }
+    allRecords = data || [];
+    renderTable();
+  }
+
+  async function loadUsers() {
+    const { data, error } = await db.from("app_users").select("*");
+    if (error) {
+      showMsg("users-msg", `Could not load users: ${error.message}`, "error");
+      document.getElementById("users-body").innerHTML =
+        `<tr><td colspan="4" style="color:#c62828;">Unable to load users.</td></tr>`;
+      return;
+    }
+
+    allUsers = data || [];
+    document.getElementById("users-msg").className = "msg";
+    renderUsers();
+  }
+
+  function renderUsers() {
+    const tbody = document.getElementById("users-body");
+    if (!allUsers.length) {
+      tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;">No users found.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = allUsers.map((user, index) => {
+      const username = user.username || user.full_name || "";
+      const isCurrent = isCurrentAppUser(user);
+      return `
+        <tr>
+          <td>${escapeHtml(username || user.email || "-")}</td>
+          <td>${escapeHtml(user.email || "-")}</td>
+          <td>${escapeHtml(user.role || "worker")}</td>
+          <td class="actions-cell">
+            <div class="actions-wrap" style="display:inline-flex; align-items:center; gap:6px;">
+              <button type="button" class="icon-btn edit" title="Edit User Role" aria-label="Edit user role"
+                onclick="openUserEditModal(${index})"><svg width="18" height="18" aria-hidden="true"><use href="#icon-edit"></use></svg></button>
+              ${isCurrent ? "" : `<button type="button" class="icon-btn delete" title="Delete User" aria-label="Delete user"
+                onclick="deleteUser(${index})"><svg width="18" height="18" aria-hidden="true"><use href="#icon-delete"></use></svg></button>`}
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join("");
+  }
+
+  function isCurrentAppUser(user) {
+    if (!currentUser) return false;
+    return user.id === currentUser.id ||
+      user.user_id === currentUser.id ||
+      String(user.email || "").toLowerCase() === String(currentUser.email || "").toLowerCase();
+  }
+
+  function getAppUserFilter(user) {
+    if (user.user_id) return { column: "user_id", value: user.user_id };
+    if (user.id) return { column: "id", value: user.id };
+    if (user.email) return { column: "email", value: user.email };
+    return null;
+  }
+
+  function openUserEditModal(index) {
+    const user = allUsers[index];
+    if (!user || !isAdmin) return;
+
+    const roles = isSuperAdmin ? ["worker", "admin", "super_admin"] : ["worker", "admin"];
+    const roleSelect = document.getElementById("edit-user-role");
+    roleSelect.innerHTML = roles.map(role =>
+      `<option value="${role}">${role.replace("_", " ")}</option>`
+    ).join("");
+    const currentRole = String(user.role || "worker").toLowerCase();
+    roleSelect.value = roles.includes(currentRole) ? currentRole : "worker";
+    document.getElementById("edit-user-index").value = String(index);
+    document.getElementById("user-edit-modal").classList.remove("hidden");
+  }
+
+  function closeUserEditModal() {
+    document.getElementById("user-edit-modal").classList.add("hidden");
+  }
+
+  async function saveUserRole(e) {
+    e.preventDefault();
+    const user = allUsers[Number(document.getElementById("edit-user-index").value)];
+    const role = document.getElementById("edit-user-role").value;
+    const allowedRoles = isSuperAdmin ? ["worker", "admin", "super_admin"] : ["worker", "admin"];
+    const filter = user && getAppUserFilter(user);
+    if (!isAdmin || !filter || !allowedRoles.includes(role)) {
+      showMsg("users-msg", "This user role cannot be updated with your permissions.", "error");
+      return;
+    }
+
+    const button = document.getElementById("save-user-role-btn");
+    button.disabled = true;
+    const { error } = await db.from("app_users").update({ role }).eq(filter.column, filter.value);
+    button.disabled = false;
+    if (error) {
+      showMsg("users-msg", `Could not update user role: ${error.message}`, "error");
+      return;
+    }
+
+    closeUserEditModal();
+    const changedCurrentUser = isCurrentAppUser(user);
+    if (changedCurrentUser) {
+      isAdmin = role === "admin" || role === "super_admin";
+      isSuperAdmin = role === "super_admin";
+      document.getElementById("role-badge").textContent = `${role.replace("_", " ")} (${currentUser.email})`;
+      document.getElementById("admin-actions").classList.toggle("hidden", !isAdmin);
+      document.getElementById("manage-users-card").classList.toggle("hidden", !isAdmin);
+      document.getElementById("action-col").classList.toggle("hidden", !isAdmin);
+      renderTable();
+    }
+    if (isAdmin) await loadUsers();
+    showMsg(changedCurrentUser && !isAdmin ? "table-msg" : "users-msg", "User role updated.", "success");
+  }
+
+  async function deleteUser(index) {
+    const user = allUsers[index];
+    const filter = user && getAppUserFilter(user);
+    if (!isAdmin || !filter || isCurrentAppUser(user)) {
+      showMsg("users-msg", "You cannot delete the current account.", "error");
+      return;
+    }
+    if (!confirm(`Delete the app user ${user.email || user.username || ""}?`)) return;
+
+    const { error } = await db.from("app_users").delete().eq(filter.column, filter.value);
+    if (error) {
+      showMsg("users-msg", `Could not delete user: ${error.message}`, "error");
+      return;
+    }
+    await loadUsers();
+    showMsg("users-msg", "User deleted.", "success");
+  }
+
+  function getFilteredRecords() {
+    const q = document.getElementById("search-box").value.trim().toLowerCase();
+    const dt = document.getElementById("filter-date").value;
+
+    return allRecords.filter(r => {
+      const matchText = !q ||
+        (r.asset_name || "").toLowerCase().includes(q) ||
+        (r.category || "").toLowerCase().includes(q) ||
+        (r.purpose || "").toLowerCase().includes(q) ||
+        (r.in_charge || "").toLowerCase().includes(q);
+      const matchDate = !dt || r.record_date === dt;
+      return matchText && matchDate;
+    });
+  }
+
+  function renderTable() {
+    const rows = getFilteredRecords();
+    const tbody = document.getElementById("records-body");
+    const colCount = isAdmin ? 8 : 7;
+
+    if (!rows.length) {
+      tbody.innerHTML = `<tr><td colspan="${colCount}" style="text-align:center;">No records found.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = rows.map(r => `
+      <tr>
+        <td>${escapeHtml(r.asset_name)}</td>
+        <td>${escapeHtml(r.category)}</td>
+        <td>${escapeHtml(r.quantity)}</td>
+        <td>${escapeHtml(r.purpose)}</td>
+        <td>${escapeHtml(r.in_charge)}</td>
+        <td>${escapeHtml(r.record_date)}</td>
+        <td>${escapeHtml(r.submitted_by)}</td>
+        ${isAdmin ? `
+          <td class="actions-cell no-print">
+            <div style="display:inline-flex; align-items:center; gap:6px;">
+              <button type="button" class="icon-btn edit" title="Edit Record" aria-label="Edit record" onclick="openEditModal('${escapeHtml(r.id)}')">
+                <svg width="18" height="18" aria-hidden="true"><use href="#icon-edit"></use></svg>
+              </button>
+              <button type="button" class="icon-btn delete" title="Delete Record" aria-label="Delete record" onclick="deleteRecord('${escapeHtml(r.id)}')">
+                <svg width="18" height="18" aria-hidden="true"><use href="#icon-delete"></use></svg>
+              </button>
+            </div>
+          </td>
+        ` : ""}
+      </tr>
+    `).join("");
+  }
+
+  function openEditModal(id) {
+    if (!isAdmin) return;
+    const rec = allRecords.find(r => r.id === id);
+    if (!rec) return;
+    document.getElementById("edit-msg").className = "msg";
+    document.getElementById("edit-id").value = rec.id;
+    document.getElementById("edit-asset").value = rec.asset_name;
+    document.getElementById("edit-category").value = rec.category;
+    document.getElementById("edit-quantity").value = rec.quantity;
+    document.getElementById("edit-purpose").value = rec.purpose;
+    document.getElementById("edit-incharge").value = rec.in_charge;
+    document.getElementById("edit-date").value = rec.record_date;
+    document.getElementById("edit-modal").classList.remove("hidden");
+  }
+
+  function closeEditModal() {
+    document.getElementById("edit-modal").classList.add("hidden");
+  }
+
+  async function saveEdit(e) {
+    e.preventDefault();
+    if (!isAdmin) return;
+    const assetVal = document.getElementById("edit-asset").value.trim();
+    const categoryVal = document.getElementById("edit-category").value.trim();
+    const quantityVal = document.getElementById("edit-quantity").value.trim();
+    const purposeVal = document.getElementById("edit-purpose").value.trim();
+    const inChargeVal = document.getElementById("edit-incharge").value.trim();
+    const dateVal = document.getElementById("edit-date").value.trim();
+    if (!isTextOnly(assetVal) || !/[a-zA-Z]/.test(categoryVal) || !quantityVal ||
+      !isTextOnly(purposeVal) || !isTextOnly(inChargeVal) || !isValidDateValue(dateVal)) {
+      showMsg("edit-msg", "Check the edited values: asset, purpose, and in-charge must contain letters without digits; category must contain text; quantity and a valid date are required.", "error");
+      return;
+    }
+
+    const btn = document.getElementById("save-edit-btn");
+    btn.disabled = true;
+
+    const id = document.getElementById("edit-id").value;
+    const updates = {
+      asset_name: assetVal,
+      category: categoryVal,
+      quantity: quantityVal,
+      purpose: purposeVal,
+      in_charge: inChargeVal,
+      record_date: dateVal
+    };
+
+    const { error } = await db.from("input_records").update(updates).eq("id", id);
+    btn.disabled = false;
+
+    if (error) {
+      alert("Update failed: " + error.message);
+      return;
+    }
+    closeEditModal();
+    await loadRecords();
+    showMsg("table-msg", "Record updated.", "success");
+  }
+
+  async function deleteRecord(id) {
+    if (!isAdmin) return;
+    if (!confirm("Are you sure you want to delete this record?")) return;
+    const { error } = await db.from("input_records").delete().eq("id", id);
+    if (error) {
+      showMsg("table-msg", "Delete failed: " + error.message, "error");
+      return;
+    }
+    await loadRecords();
+    showMsg("table-msg", "Record deleted.", "success");
+  }
+
+  function downloadCSV() {
+    const rows = getFilteredRecords();
+    const headers = ["Name of Asset", "Category of Asset", "Quantity", "Purpose", "In-charge", "Date", "Logged By"];
+    const csvLines = [
+      headers.map(h => `"${h}"`).join(","),
+      ...rows.map(r => [
+        r.asset_name,
+        r.category,
+        r.quantity,
+        r.purpose,
+        r.in_charge,
+        r.record_date,
+        r.submitted_by
+      ].map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(","))
+    ];
+
+    const blob = new Blob(["\uFEFF" + csvLines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `NCFG_Input_Records_${new Date().toISOString().slice(0,10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function openTerms(e) {
+    e.preventDefault();
+    document.getElementById("terms-modal").classList.remove("hidden");
+  }
+
+  function closeTerms() {
+    document.getElementById("terms-modal").classList.add("hidden");
+  }
+
+  initSession();
+</script>
+</body>
+</html>
