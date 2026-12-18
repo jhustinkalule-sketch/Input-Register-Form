@@ -48,12 +48,33 @@
       font-size: 0.96rem; background: #fff;
     }
     input:focus, select:focus { outline: 2px solid var(--primary-light); border-color: transparent; }
+    .password-field { position: relative; }
+    .password-field input { padding-right: 46px; }
+    .password-toggle {
+      position: absolute; top: 50%; right: 8px; transform: translateY(-50%);
+      background: transparent; color: var(--muted); padding: 6px; border-radius: 4px;
+    }
+    .password-toggle:hover { background: #eef2f6; color: var(--text); }
+    .password-toggle svg { display: block; }
+    .image-open-link {
+      background: transparent; color: var(--primary); padding: 0; border-radius: 0;
+      text-decoration: underline; font: inherit;
+    }
+    .image-open-link:hover { background: transparent; color: var(--primary-light); }
+    .print-thumb { display: none; }
+    .lightbox-modal { max-width: 900px; }
+    .lightbox-image {
+      display: block; max-width: 100%; max-height: 72vh; width: auto; height: auto;
+      margin: 0 auto 12px; object-fit: contain;
+    }
+    .lightbox-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
     button {
       background: var(--primary); color: #fff; border: none; padding: 10px 16px;
       border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 0.92rem;
       display: inline-flex; align-items: center; gap: 6px;
     }
     button:hover { background: var(--primary-light); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
     button.secondary { background: #486581; }
     button.secondary:hover { background: #334e68; }
     button.outline { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,0.65); }
@@ -108,10 +129,15 @@
     @media print {
       @page { size: landscape; margin: 12mm; }
       body { background: #fff; }
-      header, #form-view, .toolbar, .no-print { display: none !important; }
+      header, #form-view, .toolbar, .no-print, .image-open-link, #image-modal { display: none !important; }
       .card { border: none; box-shadow: none; padding: 0; margin: 0; }
       table { font-size: 10pt; }
       th, td { border: 1px solid #333; padding: 6px 8px; }
+      .print-thumb {
+        display: block; width: 78px; height: 56px; object-fit: cover;
+        border: 1px solid #cbd5e1; border-radius: 4px;
+      }
+      tr, .print-thumb { break-inside: avoid; page-break-inside: avoid; }
     }
   </style>
 </head>
@@ -149,11 +175,15 @@
       </div>
       <div style="margin-bottom:14px;">
         <label for="worker-pass">Password</label>
-        <input type="password" id="worker-pass" autocomplete="current-password" placeholder="Enter your password" required />
+        <div class="password-field">
+          <input type="password" id="worker-pass" autocomplete="current-password" placeholder="Enter your password" required />
+          <button type="button" class="password-toggle" aria-label="Show password" aria-pressed="false" onclick="togglePassword('worker-pass', this)">
+            <svg width="20" height="20" aria-hidden="true"><use href="#icon-eye"></use></svg>
+          </button>
+        </div>
       </div>
       <button type="submit" id="worker-login-btn" style="width:100%; justify-content:center;">Enter Farm Records</button>
       <p class="auth-links"><a href="#" onclick="showWorkerSignup(event)">Create account</a></p>
-      <p class="auth-links"><a href="#" onclick="openForgotPassword(event)">Forgot password?</a></p>
     </form>
 
     <!-- Worker Account Creation -->
@@ -167,7 +197,12 @@
       </div>
       <div style="margin-bottom:14px;">
         <label for="signup-pass">Password</label>
-        <input type="password" id="signup-pass" minlength="6" autocomplete="new-password" placeholder="Choose a password (min. 6 characters)" required />
+        <div class="password-field">
+          <input type="password" id="signup-pass" minlength="6" autocomplete="new-password" placeholder="Choose a password (min. 6 characters)" required />
+          <button type="button" class="password-toggle" aria-label="Show password" aria-pressed="false" onclick="togglePassword('signup-pass', this)">
+            <svg width="20" height="20" aria-hidden="true"><use href="#icon-eye"></use></svg>
+          </button>
+        </div>
       </div>
       <button type="submit" id="worker-signup-btn" style="width:100%; justify-content:center;">Create Account</button>
       <p class="auth-links"><a href="#" onclick="showWorkerLogin(event)">Back to Worker Login</a></p>
@@ -184,10 +219,18 @@
       </div>
       <div style="margin-bottom:14px;">
         <label for="admin-pass">Password</label>
-        <input type="password" id="admin-pass" placeholder="Enter admin password" required />
+        <div class="password-field">
+          <input type="password" id="admin-pass" placeholder="Enter admin password" required />
+          <button type="button" class="password-toggle" aria-label="Show password" aria-pressed="false" onclick="togglePassword('admin-pass', this)">
+            <svg width="20" height="20" aria-hidden="true"><use href="#icon-eye"></use></svg>
+          </button>
+        </div>
       </div>
       <button type="submit" id="admin-login-btn" style="width:100%; justify-content:center;">Sign In as Admin</button>
     </form>
+
+    <p class="auth-links">By signing in, I agree to the <a href="#" onclick="openTerms(event)">Terms &amp; Conditions</a></p>
+    <p class="auth-links"><a href="#" onclick="openForgotPassword(event)">Forgot Password? Reset Here</a></p>
   </div>
 
   <!-- PAGE 1: STEP-BY-STEP WIZARD FORM -->
@@ -275,7 +318,7 @@
         </div>
 
         <div id="admin-actions" class="hidden" style="display:flex; gap:8px;">
-          <button type="button" class="secondary" onclick="window.print()">Print Sheet</button>
+          <button type="button" class="secondary" onclick="printRecords()">Print Sheet</button>
           <button type="button" onclick="downloadCSV()">Download Excel (CSV)</button>
         </div>
       </div>
@@ -328,7 +371,7 @@
 
 <footer>
   <span>© 2026 NCFG Farm Association. All rights reserved.</span>
-  <span><a href="#" onclick="openTerms(event)">Terms &amp; Conditions</a> &nbsp;|&nbsp; Developed by: <a href="mailto:jhustinkalule@gmail.com">jhustinkalule@gmail.com</a></span>
+  <span>Developed by: jhustinkalule@gmail.com</span>
 </footer>
 
 <!-- PASSWORD RESET INFORMATION MODAL -->
@@ -338,6 +381,18 @@
     <p>Contact your Farm Administrator to reset your password or  have your account cleared so you can register a new password.</p>
     <div style="display:flex; justify-content:flex-end;">
       <button type="button" onclick="closeForgotPassword()">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- RECORD IMAGE LIGHTBOX -->
+<div id="image-modal" class="modal-backdrop hidden" onclick="closeImageModal(event)">
+  <div class="modal lightbox-modal" role="dialog" aria-modal="true" aria-labelledby="image-modal-title" onclick="event.stopPropagation()">
+    <h3 id="image-modal-title" style="margin-top:0;">Record Image</h3>
+    <img id="lightbox-image" class="lightbox-image" alt="Uploaded record image" />
+    <div class="lightbox-actions">
+      <a id="image-full-size-link" href="#" target="_blank" rel="noopener noreferrer">Open full size</a>
+      <button type="button" class="secondary" onclick="closeImageModal()">Close</button>
     </div>
   </div>
 </div>
@@ -399,14 +454,18 @@
 <!-- USER ROLE EDIT MODAL -->
 <div id="user-edit-modal" class="modal-backdrop hidden">
   <div class="modal">
-    <h3 style="margin-top:0;">Edit User Role</h3>
+    <h3 style="margin-top:0;">Edit User</h3>
     <form id="user-edit-form" onsubmit="saveUserRole(event)">
       <input type="hidden" id="edit-user-index" />
+      <div style="margin-bottom:12px;">
+        <label for="edit-user-username">Username</label>
+        <input type="text" id="edit-user-username" autocomplete="off" />
+      </div>
       <label for="edit-user-role">Role</label>
       <select id="edit-user-role" required></select>
       <div style="margin-top:16px; display:flex; gap:10px; justify-content:flex-end;">
         <button type="button" class="secondary" onclick="closeUserEditModal()">Cancel</button>
-        <button type="submit" id="save-user-role-btn">Save Role</button>
+        <button type="submit" id="save-user-role-btn">Save Changes</button>
       </div>
     </form>
   </div>
@@ -441,17 +500,29 @@
     <path d="M14 11v6"></path>
     <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
   </symbol>
+  <symbol id="icon-eye" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"></path>
+    <circle cx="12" cy="12" r="3"></circle>
+  </symbol>
+  <symbol id="icon-eye-off" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3 3l18 18"></path>
+    <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8"></path>
+    <path d="M9.9 5.2A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a15.7 15.7 0 0 1-3.1 3.9"></path>
+    <path d="M6.2 6.2C3.5 8 2 12 2 12s3.6 7 10 7a10.7 10.7 0 0 0 4-.8"></path>
+  </symbol>
 </svg>
 
 <script>
   const SUPABASE_URL = "https://nndyzuouebdagmlysxhn.supabase.co";
   const SUPABASE_ANON_KEY = "sb_publishable_CaJ83iT6x1RCQHKuHsoHfA_ZpfXPbaI";
   const WORKER_EMAIL_DOMAIN = "@workers.ncfg.local";
+  const IDLE_TIMEOUT_MS = 10 * 60 * 1000;
 
   const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
   let currentUser = null;
   let isAdmin = false;
+  let idleTimeoutId = null;
   let allRecords = [];
   let allUsers = [];
   let currentStep = 0;
@@ -606,10 +677,16 @@
     e.preventDefault();
     const btn = document.getElementById("worker-login-btn");
     btn.disabled = true;
-    const loginName = document.getElementById("worker-username").value.trim().toLowerCase();
+    const input = document.getElementById("worker-username").value.trim();
     const password = document.getElementById("worker-pass").value;
-    const email = loginName.includes("@") ? loginName : `${loginName}${WORKER_EMAIL_DOMAIN}`;
-    const { error } = await db.auth.signInWithPassword({ email, password });
+    let loginEmail = input;
+    if (!input.includes("@")) {
+      const { data: resolvedEmail } = await db.rpc("get_email_by_username", {
+        p_username: input
+      });
+      loginEmail = resolvedEmail || `${input.toLowerCase()}${WORKER_EMAIL_DOMAIN}`;
+    }
+    const { error } = await db.auth.signInWithPassword({ email: loginEmail, password });
 
     btn.disabled = false;
     if (error) {
@@ -659,11 +736,18 @@
     e.preventDefault();
     const btn = document.getElementById("admin-login-btn");
     btn.disabled = true;
-    const loginName = document.getElementById("admin-email").value.trim();
-    const email = loginName.includes("@") ? loginName : `${loginName}${WORKER_EMAIL_DOMAIN}`;
+    const input = document.getElementById("admin-email").value.trim();
     const password = document.getElementById("admin-pass").value;
 
-    const { error } = await db.auth.signInWithPassword({ email, password });
+    let loginEmail = input;
+    if (!input.includes("@")) {
+      const { data: resolvedEmail } = await db.rpc("get_email_by_username", {
+        p_username: input
+      });
+      loginEmail = resolvedEmail || `${input.toLowerCase()}${WORKER_EMAIL_DOMAIN}`;
+    }
+
+    const { error } = await db.auth.signInWithPassword({ email: loginEmail, password });
     btn.disabled = false;
 
     if (error) {
@@ -675,8 +759,10 @@
   }
 
   async function handleLogout() {
-    await db.auth.signOut();
+    clearTimeout(idleTimeoutId);
+    idleTimeoutId = null;
     currentUser = null;
+    await db.auth.signOut();
     isAdmin = false;
     allRecords = [];
     allUsers = [];
@@ -686,6 +772,16 @@
     document.getElementById("table-view").classList.add("hidden");
     document.getElementById("user-controls").classList.add("hidden");
     document.getElementById("auth-view").classList.remove("hidden");
+    document.getElementById("auth-msg").className = "msg";
+  }
+
+  function resetIdleTimer() {
+    if (!currentUser || document.getElementById("user-controls").classList.contains("hidden")) return;
+    clearTimeout(idleTimeoutId);
+    idleTimeoutId = setTimeout(() => {
+      idleTimeoutId = null;
+      handleLogout();
+    }, IDLE_TIMEOUT_MS);
   }
 
   async function initSession(loginTab = null) {
@@ -741,6 +837,7 @@
     currentStep = 0;
     updateWizardUI();
     switchPage("form");
+    resetIdleTimer();
   }
 
   async function handleWizardSubmit(e) {
@@ -842,16 +939,18 @@
     }
 
     tbody.innerHTML = allUsers.map((user, index) => {
-      const username = user.username || user.full_name || "";
+      const username = String(user.username || "").trim() || displayUser(user.email) || "";
+      const email = String(user.email || "");
+      const displayEmail = /@(workers|admin)\.ncfg\.local$/i.test(email) ? "—" : email || "—";
       const isCurrent = isCurrentAppUser(user);
       return `
         <tr>
-          <td>${escapeHtml(displayUser(username || user.email || "-"))}</td>
-          <td>${escapeHtml(displayUser(user.email || "-"))}</td>
+          <td>${escapeHtml(username || "-")}</td>
+          <td>${escapeHtml(displayEmail)}</td>
           <td>${escapeHtml(user.role || "worker")}</td>
           <td class="actions-cell">
             <div class="actions-wrap" style="display:inline-flex; align-items:center; gap:6px;">
-              <button type="button" class="icon-btn edit" title="Edit User Role" aria-label="Edit user role"
+              <button type="button" class="icon-btn edit" title="Edit User" aria-label="Edit user"
                 onclick="openUserEditModal(${index})"><svg width="18" height="18" aria-hidden="true"><use href="#icon-edit"></use></svg></button>
               <button type="button" class="icon-btn delete" title="${isCurrent ? "Cannot delete the current user" : "Delete User"}" aria-label="Delete user"
                 onclick="deleteUser(${index})" ${isCurrent ? "disabled" : ""}><svg width="18" height="18" aria-hidden="true"><use href="#icon-delete"></use></svg></button>
@@ -887,6 +986,7 @@
     ).join("");
     const currentRole = String(user.role || "worker").toLowerCase();
     roleSelect.value = roles.includes(currentRole) ? currentRole : "worker";
+    document.getElementById("edit-user-username").value = user.username || "";
     document.getElementById("edit-user-index").value = String(index);
     document.getElementById("user-edit-modal").classList.remove("hidden");
   }
@@ -899,6 +999,7 @@
     e.preventDefault();
     const user = allUsers[Number(document.getElementById("edit-user-index").value)];
     const role = document.getElementById("edit-user-role").value;
+    const username = document.getElementById("edit-user-username").value.trim();
     const allowedRoles = ["worker", "admin"];
     const filter = user && getAppUserFilter(user);
     if (!isAdmin || !filter || !allowedRoles.includes(role)) {
@@ -908,7 +1009,9 @@
 
     const button = document.getElementById("save-user-role-btn");
     button.disabled = true;
-    const { error } = await db.from("app_users").update({ role }).eq(filter.column, filter.value);
+    const updates = { role };
+    if (username) updates.username = username;
+    const { error } = await db.from("app_users").update(updates).eq(filter.column, filter.value);
     button.disabled = false;
     if (error) {
       showMsg("users-msg", `Could not update user role: ${error.message}`, "error");
@@ -982,7 +1085,9 @@
         <td>${escapeHtml(r.in_charge)}</td>
         <td>${escapeHtml(r.record_date)}</td>
         <td>${escapeHtml(displayUser(r.submitted_by))}</td>
-        <td>${r.image_url ? `<a href="${escapeHtml(r.image_url)}" target="_blank" rel="noopener noreferrer">View Image</a>` : "—"}</td>
+        <td>${r.image_url
+          ? `<button type="button" class="image-open-link" data-image-url="${escapeHtml(r.image_url)}">View Image</button><img class="print-thumb" src="${escapeHtml(r.image_url)}" alt="Record image">`
+          : "—"}</td>
         ${isAdmin ? `
           <td class="actions-cell no-print">
             <div style="display:inline-flex; align-items:center; gap:6px;">
@@ -997,6 +1102,9 @@
         ` : ""}
       </tr>
     `).join("");
+    tbody.querySelectorAll(".image-open-link").forEach(button => {
+      button.addEventListener("click", () => openImageModal(button.dataset.imageUrl));
+    });
   }
 
   function openEditModal(id) {
@@ -1108,7 +1216,7 @@
         r.in_charge,
         r.record_date,
         displayUser(r.submitted_by),
-        r.image_url
+        r.image_url ? "Attached" : "None"
       ].map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(","))
     ];
 
@@ -1119,6 +1227,15 @@
     link.download = `NCFG_Input_Records_${new Date().toISOString().slice(0,10)}.csv`;
     link.click();
     URL.revokeObjectURL(url);
+  }
+
+  async function printRecords() {
+    const thumbnails = Array.from(document.querySelectorAll("#records-body .print-thumb"));
+    const deadline = Date.now() + 1500;
+    while (thumbnails.some(image => !image.complete) && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    window.print();
   }
 
   function escapeHtml(str) {
@@ -1132,6 +1249,29 @@
 
   function displayUser(val) {
     return String(val ?? "").replace(/@(workers|admin)\.ncfg\.local$/i, "");
+  }
+
+  function togglePassword(inputId, button) {
+    const input = document.getElementById(inputId);
+    const isVisible = input.type === "text";
+    input.type = isVisible ? "password" : "text";
+    button.setAttribute("aria-label", isVisible ? "Show password" : "Hide password");
+    button.setAttribute("aria-pressed", String(!isVisible));
+    button.querySelector("use").setAttribute("href", isVisible ? "#icon-eye" : "#icon-eye-off");
+  }
+
+  function openImageModal(imageUrl) {
+    if (!imageUrl) return;
+    document.getElementById("lightbox-image").src = imageUrl;
+    document.getElementById("image-full-size-link").href = imageUrl;
+    document.getElementById("image-modal").classList.remove("hidden");
+  }
+
+  function closeImageModal(event) {
+    if (event && event.target !== event.currentTarget) return;
+    document.getElementById("image-modal").classList.add("hidden");
+    document.getElementById("lightbox-image").removeAttribute("src");
+    document.getElementById("image-full-size-link").href = "#";
   }
 
   function openForgotPassword(e) {
@@ -1151,6 +1291,10 @@
   function closeTerms() {
     document.getElementById("terms-modal").classList.add("hidden");
   }
+
+  ["mousemove", "keydown", "mousedown", "touchstart", "scroll"].forEach(eventName => {
+    document.addEventListener(eventName, resetIdleTimer, { passive: true });
+  });
 
   initSession();
 </script>
