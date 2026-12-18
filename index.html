@@ -18,7 +18,7 @@
       --info: #0277bd;
     }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); }
+    body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); }
     header {
       background: var(--primary); color: #fff; padding: 14px 20px;
       display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
@@ -28,7 +28,7 @@
       background: rgba(255,255,255,0.2); padding: 4px 10px; border-radius: 999px;
       font-size: 0.8rem; font-weight: 600;
     }
-    .container { max-width: 1100px; margin: 24px auto; padding: 0 16px; }
+    .container { width: 100%; max-width: 1100px; margin: 24px auto; padding: 0 16px; flex: 1; }
     .card {
       background: var(--card); border: 1px solid var(--border); border-radius: 10px;
       padding: 22px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);
@@ -88,11 +88,11 @@
     .actions-column, .actions-cell { width: 84px; min-width: 84px; max-width: 84px; text-align: center; }
     .actions-cell { white-space: nowrap; }
     .actions-wrap { display: inline-flex; align-items: center; gap: 6px; }
-    .auth-links, footer { text-align: center; font-size: 0.88rem; color: var(--muted); }
+    .auth-links, footer { font-size: 0.88rem; color: var(--muted); }
     .auth-links { margin: 14px 0 0; }
     a { color: var(--primary); font-weight: 600; cursor: pointer; }
     a:hover { color: var(--primary-light); }
-    footer { padding: 0 16px 24px; }
+    footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 16px; }
     tr:nth-child(even) { background: #fafbfc; }
     .msg { padding: 10px 12px; border-radius: 6px; margin-bottom: 14px; font-size: 0.9rem; display: none; }
     .msg.error { background: #ffebee; color: var(--danger); display: block; }
@@ -153,6 +153,7 @@
       </div>
       <button type="submit" id="worker-login-btn" style="width:100%; justify-content:center;">Enter Farm Records</button>
       <p class="auth-links"><a href="#" onclick="showWorkerSignup(event)">Create account</a></p>
+      <p class="auth-links"><a href="#" onclick="openForgotPassword(event)">Forgot password?</a></p>
     </form>
 
     <!-- Worker Account Creation -->
@@ -178,8 +179,8 @@
         Administrators: Sign in with your registered email and password.
       </p>
       <div style="margin-bottom:12px;">
-        <label for="admin-email">Admin Email</label>
-        <input type="email" id="admin-email" placeholder="admin@gmail.com" required />
+        <label for="admin-email">Email or Username</label>
+        <input type="text" id="admin-email" placeholder="admin@gmail.com or username" autocomplete="username" required />
       </div>
       <div style="margin-bottom:14px;">
         <label for="admin-pass">Password</label>
@@ -192,8 +193,8 @@
   <!-- PAGE 1: STEP-BY-STEP WIZARD FORM -->
   <div id="form-view" class="hidden">
     <div class="card wizard-box">
-      <div id="step-label" class="step-indicator">Step 1 of 6</div>
-      <div class="progress-bar"><div id="progress-fill" class="progress-fill" style="width:16.6%;"></div></div>
+      <div id="step-label" class="step-indicator">Step 1 of 8</div>
+      <div class="progress-bar"><div id="progress-fill" class="progress-fill" style="width:12.5%;"></div></div>
 
       <div id="form-msg" class="msg"></div>
 
@@ -201,7 +202,7 @@
         <!-- Step 1: Date -->
         <div class="wizard-step" data-step="0">
           <label for="record_date">Date</label>
-          <input type="date" id="record_date" />
+          <input type="date" id="record_date" required />
         </div>
 
         <!-- Step 2: Name of Asset -->
@@ -222,16 +223,33 @@
           <input type="text" id="quantity" placeholder="e.g., 20 Bags, 50 Litres" />
         </div>
 
-        <!-- Step 5: Purpose (Must describe reason, not numbers only) -->
+        <!-- Step 5: Source of Funds -->
         <div class="wizard-step hidden" data-step="4">
+          <label for="source_of_funds">Source of Funds</label>
+          <select id="source_of_funds" required>
+            <option value="">Select source of funds</option>
+            <option value="Funded">Funded</option>
+            <option value="Self-funded">Self-funded</option>
+            <option value="Co-funded">Co-funded</option>
+          </select>
+        </div>
+
+        <!-- Step 6: Purpose -->
+        <div class="wizard-step hidden" data-step="5">
           <label for="purpose">Purpose</label>
           <input type="text" id="purpose" placeholder="Reason why this asset was recorded (e.g., Planting Block A)" />
         </div>
 
-        <!-- Step 6: In-charge -->
-        <div class="wizard-step hidden" data-step="5">
+        <!-- Step 7: In-charge -->
+        <div class="wizard-step hidden" data-step="6">
           <label for="in_charge">In-charge</label>
           <input type="text" id="in_charge" placeholder="Name of person in charge" />
+        </div>
+
+        <!-- Step 8: Image -->
+        <div class="wizard-step hidden" data-step="7">
+          <label for="record-image">Image (optional)</label>
+          <input type="file" id="record-image" accept="image/*" />
         </div>
 
         <div class="wizard-nav">
@@ -269,15 +287,17 @@
               <th>Name of Asset</th>
               <th>Category of Asset</th>
               <th>Quantity</th>
+              <th>Source of Funds</th>
               <th>Purpose</th>
               <th>In-charge</th>
               <th>Date</th>
               <th>Logged By</th>
+              <th>Image</th>
               <th id="action-col" class="actions-column hidden no-print">Actions</th>
             </tr>
           </thead>
           <tbody id="records-body">
-            <tr><td colspan="8" style="text-align:center;">Loading records...</td></tr>
+            <tr><td colspan="10" style="text-align:center;">Loading records...</td></tr>
           </tbody>
         </table>
       </div>
@@ -306,7 +326,21 @@
 
 </div>
 
-<footer><a href="#" onclick="openTerms(event)">Terms &amp; Conditions</a></footer>
+<footer>
+  <span>© 2026 NCFG Farm Association. All rights reserved.</span>
+  <span><a href="#" onclick="openTerms(event)">Terms &amp; Conditions</a> &nbsp;|&nbsp; Developed by: <a href="mailto:jhustinkalule@gmail.com">jhustinkalule@gmail.com</a></span>
+</footer>
+
+<!-- PASSWORD RESET INFORMATION MODAL -->
+<div id="forgot-password-modal" class="modal-backdrop hidden">
+  <div class="modal">
+    <h3 style="margin-top:0;">Forgot password?</h3>
+    <p>Contact your Farm Administrator to reset your password or  have your account cleared so you can register a new password.</p>
+    <div style="display:flex; justify-content:flex-end;">
+      <button type="button" onclick="closeForgotPassword()">Close</button>
+    </div>
+  </div>
+</div>
 
 <!-- ADMIN EDIT MODAL -->
 <div id="edit-modal" class="modal-backdrop hidden">
@@ -327,6 +361,19 @@
         <div>
           <label for="edit-quantity">Quantity</label>
           <input type="text" id="edit-quantity" required />
+        </div>
+        <div>
+          <label for="edit-source-of-funds">Source of Funds</label>
+          <select id="edit-source-of-funds" required>
+            <option value="Funded">Funded</option>
+            <option value="Self-funded">Self-funded</option>
+            <option value="Co-funded">Co-funded</option>
+          </select>
+        </div>
+        <div>
+          <label for="edit-image">Image</label>
+          <div id="edit-image-link" style="margin-bottom:8px;">—</div>
+          <input type="file" id="edit-image" accept="image/*" />
         </div>
         <div>
           <label for="edit-purpose">Purpose</label>
@@ -372,7 +419,7 @@
     <ul>
       <li>Users are responsible for entering accurate and complete farm input records.</li>
       <li>Workers can create records and view the records table. Admin roles can manage records and users according to their permissions.</li>
-      <li>Admins can edit and delete farm records and manage user roles. Super admins can assign the super admin role.</li>
+      <li>Admins can edit and delete farm records and manage user roles.</li>
       <li>Account and record data is used to operate and maintain the farm records system.</li>
     </ul>
     <div style="display:flex; justify-content:flex-end;">
@@ -405,11 +452,10 @@
 
   let currentUser = null;
   let isAdmin = false;
-  let isSuperAdmin = false;
   let allRecords = [];
   let allUsers = [];
   let currentStep = 0;
-  const totalSteps = 6;
+  const totalSteps = 8;
 
   function setTodayDefaultDate() {
     const today = new Date();
@@ -510,11 +556,15 @@
       showMsg("form-msg", "Warning: Quantity is required.", "error");
       return false;
     }
-    if (stepIndex === 4 && (!valPurpose || !isTextOnly(valPurpose))) {
+    if (stepIndex === 4 && !document.getElementById("source_of_funds").value) {
+      showMsg("form-msg", "Warning: Please select a Source of Funds.", "error");
+      return false;
+    }
+    if (stepIndex === 5 && (!valPurpose || !isTextOnly(valPurpose))) {
       showMsg("form-msg", "Warning: Purpose is required and must contain letters without digits.", "error");
       return false;
     }
-    if (stepIndex === 5 && (!valInCharge || !isTextOnly(valInCharge))) {
+    if (stepIndex === 6 && (!valInCharge || !isTextOnly(valInCharge))) {
       showMsg("form-msg", "Warning: In-charge is required and must contain letters without digits.", "error");
       return false;
     }
@@ -568,7 +618,7 @@
     }
     document.getElementById("worker-username").value = "";
     document.getElementById("worker-pass").value = "";
-    await initSession();
+    await initSession("worker");
   }
 
   async function signupWorker(e) {
@@ -597,7 +647,7 @@
     }
 
     if (data.session) {
-      await initSession();
+      await initSession("worker");
     } else {
       document.getElementById("signup-pass").value = "";
       switchAuthTab("worker");
@@ -609,7 +659,8 @@
     e.preventDefault();
     const btn = document.getElementById("admin-login-btn");
     btn.disabled = true;
-    const email = document.getElementById("admin-email").value.trim();
+    const loginName = document.getElementById("admin-email").value.trim();
+    const email = loginName.includes("@") ? loginName : `${loginName}${WORKER_EMAIL_DOMAIN}`;
     const password = document.getElementById("admin-pass").value;
 
     const { error } = await db.auth.signInWithPassword({ email, password });
@@ -620,14 +671,13 @@
       return;
     }
     document.getElementById("admin-pass").value = "";
-    await initSession();
+    await initSession("admin");
   }
 
   async function handleLogout() {
     await db.auth.signOut();
     currentUser = null;
     isAdmin = false;
-    isSuperAdmin = false;
     allRecords = [];
     allUsers = [];
     currentStep = 0;
@@ -638,7 +688,7 @@
     document.getElementById("auth-view").classList.remove("hidden");
   }
 
-  async function initSession() {
+  async function initSession(loginTab = null) {
     const { data: { session } } = await db.auth.getSession();
     if (!session) return;
 
@@ -647,6 +697,8 @@
     const { data: appUsers, error } = await db.from("app_users").select("*");
 
     if (error) {
+      await db.auth.signOut();
+      currentUser = null;
       showMsg("auth-msg", `Could not load your account role: ${error.message}`, "error");
       return;
     }
@@ -656,14 +708,31 @@
       user.user_id === currentUser.id ||
       (user.email && String(user.email).toLowerCase() === String(currentUser.email || "").toLowerCase())
     );
-    const role = String(appUser?.role || "worker").toLowerCase();
-    isAdmin = role === "admin" || role === "super_admin";
-    isSuperAdmin = role === "super_admin";
+    const role = String(appUser?.role || "").toLowerCase();
+    if (!appUser || !["worker", "admin"].includes(role)) {
+      await db.auth.signOut();
+      currentUser = null;
+      showMsg("auth-msg", "Could not verify your account role. Contact an administrator.", "error");
+      return;
+    }
+    if (loginTab === "worker" && role === "admin") {
+      const { error: signOutError } = await db.auth.signOut();
+      currentUser = null;
+      showMsg("auth-msg", `This account is an Administrator. Please use the Admin Login tab.${signOutError ? ` Sign out failed: ${signOutError.message}` : ""}`, "error");
+      return;
+    }
+    if (loginTab === "admin" && role !== "admin") {
+      const { error: signOutError } = await db.auth.signOut();
+      currentUser = null;
+      showMsg("auth-msg", `Access denied. Only Administrators can sign in here.${signOutError ? ` Sign out failed: ${signOutError.message}` : ""}`, "error");
+      return;
+    }
+    isAdmin = role === "admin";
 
     document.getElementById("auth-view").classList.add("hidden");
     document.getElementById("user-controls").classList.remove("hidden");
 
-    document.getElementById("role-badge").textContent = `${role.replace("_", " ")} (${currentUser.email})`;
+    document.getElementById("role-badge").textContent = `${role} (${displayUser(currentUser.email)})`;
 
     document.getElementById("admin-actions").classList.toggle("hidden", !isAdmin);
     document.getElementById("manage-users-card").classList.toggle("hidden", !isAdmin);
@@ -693,10 +762,28 @@
       asset_name: document.getElementById("asset_name").value.trim(),
       category: document.getElementById("category_of_asset").value.trim(),
       quantity: document.getElementById("quantity").value.trim(),
+      source_of_funds: document.getElementById("source_of_funds").value,
       purpose: document.getElementById("purpose").value.trim(),
       in_charge: document.getElementById("in_charge").value.trim(),
       submitted_by: currentUser.email
     };
+
+    const imageFile = document.getElementById("record-image").files[0];
+    if (imageFile) {
+      if (!imageFile.type.startsWith("image/")) {
+        btn.disabled = false;
+        showMsg("form-msg", "Please select a valid image file.", "error");
+        return;
+      }
+      const objectName = `${Date.now()}_${imageFile.name}`;
+      const { error: uploadError } = await db.storage.from("record-images").upload(objectName, imageFile);
+      if (uploadError) {
+        btn.disabled = false;
+        showMsg("form-msg", `Error uploading image: ${uploadError.message}`, "error");
+        return;
+      }
+      payload.image_url = db.storage.from("record-images").getPublicUrl(objectName).data.publicUrl;
+    }
 
     const { error } = await db.from("input_records").insert([payload]);
     btn.disabled = false;
@@ -724,8 +811,9 @@
       .order("created_at", { ascending: false });
 
     if (error) {
+      const colCount = isAdmin ? 10 : 9;
       document.getElementById("records-body").innerHTML =
-        `<tr><td colspan="8" style="color:#c62828;">Error loading records: ${escapeHtml(error.message)}</td></tr>`;
+        `<tr><td colspan="${colCount}" style="color:#c62828;">Error loading records: ${escapeHtml(error.message)}</td></tr>`;
       return;
     }
     allRecords = data || [];
@@ -758,15 +846,15 @@
       const isCurrent = isCurrentAppUser(user);
       return `
         <tr>
-          <td>${escapeHtml(username || user.email || "-")}</td>
-          <td>${escapeHtml(user.email || "-")}</td>
+          <td>${escapeHtml(displayUser(username || user.email || "-"))}</td>
+          <td>${escapeHtml(displayUser(user.email || "-"))}</td>
           <td>${escapeHtml(user.role || "worker")}</td>
           <td class="actions-cell">
             <div class="actions-wrap" style="display:inline-flex; align-items:center; gap:6px;">
               <button type="button" class="icon-btn edit" title="Edit User Role" aria-label="Edit user role"
                 onclick="openUserEditModal(${index})"><svg width="18" height="18" aria-hidden="true"><use href="#icon-edit"></use></svg></button>
-              ${isCurrent ? "" : `<button type="button" class="icon-btn delete" title="Delete User" aria-label="Delete user"
-                onclick="deleteUser(${index})"><svg width="18" height="18" aria-hidden="true"><use href="#icon-delete"></use></svg></button>`}
+              <button type="button" class="icon-btn delete" title="${isCurrent ? "Cannot delete the current user" : "Delete User"}" aria-label="Delete user"
+                onclick="deleteUser(${index})" ${isCurrent ? "disabled" : ""}><svg width="18" height="18" aria-hidden="true"><use href="#icon-delete"></use></svg></button>
             </div>
           </td>
         </tr>
@@ -792,7 +880,7 @@
     const user = allUsers[index];
     if (!user || !isAdmin) return;
 
-    const roles = isSuperAdmin ? ["worker", "admin", "super_admin"] : ["worker", "admin"];
+    const roles = ["worker", "admin"];
     const roleSelect = document.getElementById("edit-user-role");
     roleSelect.innerHTML = roles.map(role =>
       `<option value="${role}">${role.replace("_", " ")}</option>`
@@ -811,7 +899,7 @@
     e.preventDefault();
     const user = allUsers[Number(document.getElementById("edit-user-index").value)];
     const role = document.getElementById("edit-user-role").value;
-    const allowedRoles = isSuperAdmin ? ["worker", "admin", "super_admin"] : ["worker", "admin"];
+    const allowedRoles = ["worker", "admin"];
     const filter = user && getAppUserFilter(user);
     if (!isAdmin || !filter || !allowedRoles.includes(role)) {
       showMsg("users-msg", "This user role cannot be updated with your permissions.", "error");
@@ -830,9 +918,8 @@
     closeUserEditModal();
     const changedCurrentUser = isCurrentAppUser(user);
     if (changedCurrentUser) {
-      isAdmin = role === "admin" || role === "super_admin";
-      isSuperAdmin = role === "super_admin";
-      document.getElementById("role-badge").textContent = `${role.replace("_", " ")} (${currentUser.email})`;
+      isAdmin = role === "admin";
+      document.getElementById("role-badge").textContent = `${role} (${displayUser(currentUser.email)})`;
       document.getElementById("admin-actions").classList.toggle("hidden", !isAdmin);
       document.getElementById("manage-users-card").classList.toggle("hidden", !isAdmin);
       document.getElementById("action-col").classList.toggle("hidden", !isAdmin);
@@ -878,7 +965,7 @@
   function renderTable() {
     const rows = getFilteredRecords();
     const tbody = document.getElementById("records-body");
-    const colCount = isAdmin ? 8 : 7;
+    const colCount = isAdmin ? 10 : 9;
 
     if (!rows.length) {
       tbody.innerHTML = `<tr><td colspan="${colCount}" style="text-align:center;">No records found.</td></tr>`;
@@ -890,10 +977,12 @@
         <td>${escapeHtml(r.asset_name)}</td>
         <td>${escapeHtml(r.category)}</td>
         <td>${escapeHtml(r.quantity)}</td>
+        <td>${escapeHtml(r.source_of_funds)}</td>
         <td>${escapeHtml(r.purpose)}</td>
         <td>${escapeHtml(r.in_charge)}</td>
         <td>${escapeHtml(r.record_date)}</td>
-        <td>${escapeHtml(r.submitted_by)}</td>
+        <td>${escapeHtml(displayUser(r.submitted_by))}</td>
+        <td>${r.image_url ? `<a href="${escapeHtml(r.image_url)}" target="_blank" rel="noopener noreferrer">View Image</a>` : "—"}</td>
         ${isAdmin ? `
           <td class="actions-cell no-print">
             <div style="display:inline-flex; align-items:center; gap:6px;">
@@ -919,6 +1008,11 @@
     document.getElementById("edit-asset").value = rec.asset_name;
     document.getElementById("edit-category").value = rec.category;
     document.getElementById("edit-quantity").value = rec.quantity;
+    document.getElementById("edit-source-of-funds").value = rec.source_of_funds || "";
+    document.getElementById("edit-image").value = "";
+    document.getElementById("edit-image-link").innerHTML = rec.image_url
+      ? `<a href="${escapeHtml(rec.image_url)}" target="_blank" rel="noopener noreferrer">View Image</a>`
+      : "—";
     document.getElementById("edit-purpose").value = rec.purpose;
     document.getElementById("edit-incharge").value = rec.in_charge;
     document.getElementById("edit-date").value = rec.record_date;
@@ -935,10 +1029,11 @@
     const assetVal = document.getElementById("edit-asset").value.trim();
     const categoryVal = document.getElementById("edit-category").value.trim();
     const quantityVal = document.getElementById("edit-quantity").value.trim();
+    const sourceOfFundsVal = document.getElementById("edit-source-of-funds").value;
     const purposeVal = document.getElementById("edit-purpose").value.trim();
     const inChargeVal = document.getElementById("edit-incharge").value.trim();
     const dateVal = document.getElementById("edit-date").value.trim();
-    if (!isTextOnly(assetVal) || !/[a-zA-Z]/.test(categoryVal) || !quantityVal ||
+    if (!isTextOnly(assetVal) || !/[a-zA-Z]/.test(categoryVal) || !quantityVal || !["Funded", "Self-funded", "Co-funded"].includes(sourceOfFundsVal) ||
       !isTextOnly(purposeVal) || !isTextOnly(inChargeVal) || !isValidDateValue(dateVal)) {
       showMsg("edit-msg", "Check the edited values: asset, purpose, and in-charge must contain letters without digits; category must contain text; quantity and a valid date are required.", "error");
       return;
@@ -952,10 +1047,28 @@
       asset_name: assetVal,
       category: categoryVal,
       quantity: quantityVal,
+      source_of_funds: sourceOfFundsVal,
       purpose: purposeVal,
       in_charge: inChargeVal,
       record_date: dateVal
     };
+
+    const imageFile = document.getElementById("edit-image").files[0];
+    if (imageFile) {
+      if (!imageFile.type.startsWith("image/")) {
+        btn.disabled = false;
+        showMsg("edit-msg", "Please select a valid image file.", "error");
+        return;
+      }
+      const objectName = `${Date.now()}_${imageFile.name}`;
+      const { error: uploadError } = await db.storage.from("record-images").upload(objectName, imageFile);
+      if (uploadError) {
+        btn.disabled = false;
+        showMsg("edit-msg", `Error uploading image: ${uploadError.message}`, "error");
+        return;
+      }
+      updates.image_url = db.storage.from("record-images").getPublicUrl(objectName).data.publicUrl;
+    }
 
     const { error } = await db.from("input_records").update(updates).eq("id", id);
     btn.disabled = false;
@@ -983,17 +1096,19 @@
 
   function downloadCSV() {
     const rows = getFilteredRecords();
-    const headers = ["Name of Asset", "Category of Asset", "Quantity", "Purpose", "In-charge", "Date", "Logged By"];
+    const headers = ["Name of Asset", "Category of Asset", "Quantity", "Source of Funds", "Purpose", "In-charge", "Date", "Logged By", "Image"];
     const csvLines = [
       headers.map(h => `"${h}"`).join(","),
       ...rows.map(r => [
         r.asset_name,
         r.category,
         r.quantity,
+        r.source_of_funds,
         r.purpose,
         r.in_charge,
         r.record_date,
-        r.submitted_by
+        displayUser(r.submitted_by),
+        r.image_url
       ].map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(","))
     ];
 
@@ -1013,6 +1128,19 @@
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;")
       .replace(/'/g, "&#39;");
+  }
+
+  function displayUser(val) {
+    return String(val ?? "").replace(/@(workers|admin)\.ncfg\.local$/i, "");
+  }
+
+  function openForgotPassword(e) {
+    e.preventDefault();
+    document.getElementById("forgot-password-modal").classList.remove("hidden");
+  }
+
+  function closeForgotPassword() {
+    document.getElementById("forgot-password-modal").classList.add("hidden");
   }
 
   function openTerms(e) {
