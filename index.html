@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#1f5e28" />
+  <link rel="manifest" href="./manifest.json" />
   <title>NCFG — Farm Input Records System</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
@@ -18,25 +20,67 @@
       --info: #0277bd;
     }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
-    body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: linear-gradient(135deg, #f8faf9 0%, var(--bg) 55%, #eef3ef 100%); color: var(--text); }
+    body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); }
+    body.auth-screen {
+      background:
+        linear-gradient(rgba(10, 28, 12, 0.58), rgba(10, 28, 12, 0.68)),
+        url("./images/assetsncfg-bg.jpg") center/cover no-repeat;
+    }
     header {
       background: var(--primary); color: #fff; padding: 14px 20px;
       display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
       margin: 12px 16px 0; border-radius: 14px; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
     }
     header h1 { margin: 0; font-size: 1.15rem; }
+    body.auth-screen header { background: transparent; box-shadow: none; }
+    body.auth-screen header h1 {
+      color: #ffffff; font-weight: 600; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+    }
     .badge {
       background: rgba(255,255,255,0.2); padding: 4px 10px; border-radius: 999px;
       font-size: 0.8rem; font-weight: 600;
+    }
+    .user-pill {
+      display: inline-flex; align-items: center; gap: 7px;
+      background: rgba(255,255,255,0.16); padding: 4px 10px 4px 4px;
+      border-radius: 999px; color: #fff; font-size: 0.82rem; font-weight: 700;
+    }
+    .initial-avatar {
+      width: 28px; height: 28px; border-radius: 50%; display: inline-grid;
+      place-items: center; background: #fff; color: var(--primary);
+      font-size: 0.78rem; font-weight: 800;
     }
     .container { width: 100%; max-width: 1100px; margin: 24px auto; padding: 0 16px; flex: 1; }
     .card {
       background: var(--card); border: 1px solid var(--border); border-radius: 14px;
       padding: 22px; margin-bottom: 20px; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
     }
-    .auth-box { max-width: 440px; margin: 36px auto; }
+    #auth-view {
+      width: 100%; flex: 1; min-height: 0; margin: 0; padding: 32px 16px;
+      display: flex; align-items: center; justify-content: center; overflow-y: auto;
+      background: transparent;
+    }
+    .auth-card {
+      width: 100%; max-width: 440px; max-height: 100%; overflow-y: auto;
+      padding: 22px; background: #ffffff; border: 1px solid rgba(255,255,255,0.72);
+      border-radius: 16px; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.22); color: #1f2937;
+    }
+    .auth-brand {
+      display: flex; align-items: center; gap: 12px; margin: -22px -22px 18px;
+      padding: 14px 22px; background: #1f5e28; border-radius: 15px 15px 0 0; color: #fff;
+    }
+    .auth-brand img { width: 58px; height: 58px; object-fit: contain; border-radius: 50%; background: #fff; padding: 4px; }
+    .auth-brand h2 { margin: 0; font-size: 1.08rem; line-height: 1.25; color: #fff; }
+    .auth-card .tabs { border-bottom-color: var(--border); }
+    .auth-card .tab-btn { color: #1f2937; }
+    .auth-card .tab-btn.active { color: #1f5e28; border-bottom-color: #1f5e28; }
+    .auth-card label { color: #1f2937; }
+    .auth-card form > p { color: #374151 !important; text-shadow: none !important; }
+    .auth-card .auth-links { color: #1f2937; text-shadow: none; }
+    .auth-card .auth-links a { color: #1f5e28; }
+    .auth-card input { background: #fff; color: #1f2937; }
     .wizard-box { max-width: 560px; margin: 24px auto; }
-    .auth-box, .wizard-box { border-top: 3px solid var(--primary-light); }
+    .wizard-box { border-top: 3px solid var(--primary-light); }
     .tabs { display: flex; border-bottom: 1px solid var(--border); margin-bottom: 18px; }
     .tab-btn {
       flex: 1; padding: 10px 6px; border: none; background: none; cursor: pointer;
@@ -88,6 +132,15 @@
     button.secondary:hover { background: #334e68; }
     button.outline { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,0.65); }
     button.outline.active-nav { background: #fff; color: var(--primary); border-color: #fff; }
+    #install-app-wrap { position: fixed; right: 18px; bottom: 18px; z-index: 40; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+    #install-app-btn {
+      background: rgba(31,94,40,0.92); color: #fff; border: 1px solid rgba(255,255,255,0.45);
+      box-shadow: 0 8px 22px rgba(15,23,42,0.18); backdrop-filter: blur(6px);
+    }
+    #install-app-tip {
+      max-width: 260px; background: #fff; color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 9px 11px; font-size: 0.78rem; box-shadow: 0 8px 22px rgba(15,23,42,0.12);
+    }
     .icon-btn {
       background: transparent; color: var(--text); padding: 4px; border-radius: 6px;
     }
@@ -137,6 +190,10 @@
     a { color: var(--primary); font-weight: 600; cursor: pointer; }
     a:hover { color: var(--primary-light); }
     footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 16px; }
+    body.auth-screen footer {
+      background: transparent; border-top: none; color: rgba(255, 255, 255, 0.92);
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+    }
     tr:nth-child(even) { background: #fafbfc; }
     tbody tr { transition: background-color 0.16s ease; }
     tbody tr:hover { background: #f8faf8; }
@@ -179,7 +236,7 @@
     }
   </style>
 </head>
-<body>
+<body class="auth-screen">
 
 <header>
   <h1>NCFG Farm Assets Records</h1>
@@ -191,10 +248,18 @@
   </div>
 </header>
 
-<div class="container">
+<div id="install-app-wrap" class="hidden">
+  <div id="install-app-tip" class="hidden">On iOS Safari: tap Share, then choose “Add to Home Screen”.</div>
+  <button type="button" id="install-app-btn">Install App</button>
+</div>
 
-  <!-- AUTHENTICATION SCREEN -->
-  <div id="auth-view" class="card auth-box">
+<!-- AUTHENTICATION SCREEN -->
+<div id="auth-view">
+    <div class="auth-card">
+    <div class="auth-brand">
+      <img src="./images/assetsncfg-logo.png" alt="NCFG Organic Demo Farm logo" />
+      <h2>NCFG Organic Demo Farm</h2>
+    </div>
     <div class="tabs">
       <button type="button" id="tab-worker" class="tab-btn active" onclick="switchAuthTab('worker')">Worker Login</button>
       <button type="button" id="tab-admin" class="tab-btn" onclick="switchAuthTab('admin')">Admin Login</button>
@@ -258,7 +323,7 @@
       <div style="margin-bottom:14px;">
         <label for="admin-pass">Password</label>
         <div class="password-field">
-          <input type="password" id="admin-pass" placeholder="Enter admin password" required />
+          <input type="password" id="admin-pass" autocomplete="current-password" placeholder="Enter admin password" required />
           <button type="button" class="password-toggle" aria-label="Show password" aria-pressed="false" onclick="togglePassword('admin-pass', this)">
             <svg width="20" height="20" aria-hidden="true"><use href="#icon-eye"></use></svg>
           </button>
@@ -269,8 +334,10 @@
 
     <p class="auth-links">By signing in, I agree to the <a href="#" onclick="openTerms(event)">Terms &amp; Conditions</a></p>
     <p class="auth-links"><a href="#" onclick="openForgotPassword(event)">Forgot Password? Reset Here</a></p>
-  </div>
+    </div>
+</div>
 
+<main id="app-container" class="container hidden">
   <!-- PAGE 1: STEP-BY-STEP WIZARD FORM -->
   <div id="form-view" class="hidden">
     <div class="card wizard-box">
@@ -295,7 +362,7 @@
         <!-- Step 3: Category of Asset (Open text input) -->
         <div class="wizard-step hidden" data-step="2">
           <label for="category_of_asset">Category of Asset</label>
-          <input type="text" id="category_of_asset" placeholder="e.g., plastic chair, Number of plate" />
+          <input type="text" id="category_of_asset" placeholder="e.g., plastic chair, Number Plate" />
         </div>
 
         <!-- Step 4: Quantity -->
@@ -407,7 +474,7 @@
     </div>
   </div>
 
-</div>
+</main>
 
 <footer class="no-print">
   <span>© 2026 NCFG Organic Demo Farm. All rights reserved.</span>
@@ -850,8 +917,10 @@
     document.getElementById("form-view").classList.add("hidden");
     document.getElementById("table-view").classList.add("hidden");
     document.getElementById("user-controls").classList.add("hidden");
+    document.getElementById("app-container").classList.add("hidden");
     document.getElementById("auth-view").classList.remove("hidden");
     document.getElementById("auth-msg").className = "msg";
+    document.body.classList.add("auth-screen");
   }
 
   function resetIdleTimer() {
@@ -905,9 +974,11 @@
     isAdmin = role === "admin";
 
     document.getElementById("auth-view").classList.add("hidden");
+    document.getElementById("app-container").classList.remove("hidden");
     document.getElementById("user-controls").classList.remove("hidden");
+    document.body.classList.remove("auth-screen");
 
-    document.getElementById("role-badge").textContent = `${role} (${displayUser(currentUser.email)})`;
+    renderUserPill(appUser);
 
     document.getElementById("admin-actions").classList.toggle("hidden", !isAdmin);
     document.getElementById("manage-users-card").classList.toggle("hidden", !isAdmin);
@@ -1102,7 +1173,7 @@
     const changedCurrentUser = isCurrentAppUser(user);
     if (changedCurrentUser) {
       isAdmin = role === "admin";
-      document.getElementById("role-badge").textContent = `${role} (${displayUser(currentUser.email)})`;
+      renderUserPill(user);
       document.getElementById("admin-actions").classList.toggle("hidden", !isAdmin);
       document.getElementById("manage-users-card").classList.toggle("hidden", !isAdmin);
       document.getElementById("action-col").classList.toggle("hidden", !isAdmin);
@@ -1375,6 +1446,17 @@
     return String(val ?? "").replace(/@(workers|admin)\.ncfg\.local$/i, "");
   }
 
+  function renderUserPill(appUser) {
+    const metadataUsername = currentUser?.user_metadata?.username;
+    const rawUsername = String(appUser?.username || metadataUsername || displayUser(currentUser?.email) || "User").trim();
+    const username = rawUsername || "User";
+    const initial = username.charAt(0).toUpperCase();
+    document.getElementById("role-badge").className = "user-pill";
+    document.getElementById("role-badge").innerHTML =
+      `<span class="initial-avatar" aria-hidden="true">${escapeHtml(initial)}</span>` +
+      `<span>${escapeHtml(username)}</span>`;
+  }
+
   function togglePassword(inputId, button) {
     const input = document.getElementById(inputId);
     const isVisible = input.type === "text";
@@ -1419,6 +1501,47 @@
   ["mousemove", "keydown", "mousedown", "touchstart", "scroll"].forEach(eventName => {
     document.addEventListener(eventName, resetIdleTimer, { passive: true });
   });
+
+  let deferredInstallPrompt = null;
+  const installWrap = document.getElementById("install-app-wrap");
+  const installButton = document.getElementById("install-app-btn");
+  const installTip = document.getElementById("install-app-tip");
+
+  window.addEventListener("beforeinstallprompt", event => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+    installWrap.classList.remove("hidden");
+  });
+
+  const isIosSafari = /iphone|ipad|ipod/i.test(navigator.userAgent) &&
+    !window.MSStream &&
+    !navigator.standalone;
+
+  if (isIosSafari) {
+    installWrap.classList.remove("hidden");
+  }
+
+  installButton.addEventListener("click", async () => {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      installWrap.classList.add("hidden");
+      return;
+    }
+    installTip.classList.toggle("hidden");
+  });
+
+  window.addEventListener("appinstalled", () => {
+    deferredInstallPrompt = null;
+    installWrap.classList.add("hidden");
+  });
+
+  if ("serviceWorker" in navigator && location.protocol !== "file:") {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    });
+  }
 
   initSession();
 </script>
