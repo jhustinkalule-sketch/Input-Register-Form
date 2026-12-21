@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#1f5e28" />
   <link rel="manifest" href="./manifest.json" />
   <title>NCFG — Farm Input Records System</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
@@ -164,6 +165,28 @@
     }
     .progress-fill { height: 100%; background: var(--primary); transition: width 0.25s ease; }
     .wizard-nav { display: flex; justify-content: space-between; margin-top: 20px; gap: 10px; }
+    .offline-queue-panel {
+      padding: 14px; margin: 0 0 16px; border: 1px solid #c9dfcc;
+      border-radius: 10px; background: #f2f8f2;
+    }
+    .offline-queue-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+    .offline-count-pill {
+      display: inline-flex; align-items: center; padding: 6px 11px; border-radius: 999px;
+      background: #e2f0e3; color: #1f5e28; font-size: 0.85rem; font-weight: 700;
+    }
+    .offline-queue-panel details { margin-top: 10px; font-size: 0.88rem; }
+    .offline-queue-panel summary { cursor: pointer; font-weight: 600; color: #1f5e28; }
+    .offline-drafts-list { display: grid; gap: 8px; padding: 10px 0 0 20px; margin: 0; }
+    .offline-draft-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .offline-draft-name { overflow-wrap: anywhere; }
+    .offline-draft-remove { padding: 5px 9px; font-size: 0.78rem; background: #9f2727; }
+    .offline-connection-notice { margin: 12px 0 0; color: #7a3d00; font-size: 0.88rem; font-weight: 600; }
+    .app-toast {
+      position: fixed; right: 18px; bottom: 76px; z-index: 60; max-width: min(420px, calc(100vw - 36px));
+      padding: 12px 16px; border-radius: 8px; color: #fff; background: #1f5e28;
+      box-shadow: 0 8px 24px rgba(15,23,42,0.2); font-size: 0.9rem;
+    }
+    .app-toast.error { background: #9f2727; }
 
     .toolbar {
       display: flex; justify-content: space-between; align-items: center;
@@ -258,7 +281,7 @@
     <div class="auth-card">
     <div class="auth-brand">
       <img src="./images/assetsncfg-logo.png" alt="NCFG Organic Demo Farm logo" />
-      <h2>NCFG Organic Demo Farm</h2>
+      <h2>NCFG Organic Demo Farm Assets Records</h2>
     </div>
     <div class="tabs">
       <button type="button" id="tab-worker" class="tab-btn active" onclick="switchAuthTab('worker')">Worker Login</button>
@@ -344,6 +367,18 @@
       <div id="step-label" class="step-indicator">Step 1 of 8</div>
       <div class="progress-bar"><div id="progress-fill" class="progress-fill" style="width:12.5%;"></div></div>
 
+      <section class="offline-queue-panel" aria-label="Offline record queue">
+        <div class="offline-queue-heading">
+          <span id="offline-drafts-count" class="offline-count-pill" aria-live="polite">Saved offline: 0</span>
+          <button type="button" id="submit-saved-btn" class="secondary" onclick="submitAllSavedDrafts()" disabled>Submit All Saved (0)</button>
+        </div>
+        <p id="offline-connection-notice" class="offline-connection-notice hidden">Connect to the internet to submit saved records and view the table.</p>
+        <details>
+          <summary>Show saved record names</summary>
+          <ul id="offline-drafts-list" class="offline-drafts-list"></ul>
+        </details>
+      </section>
+
       <div id="form-msg" class="msg"></div>
 
       <form id="wizard-form" onsubmit="handleWizardSubmit(event)">
@@ -402,9 +437,10 @@
 
         <div class="wizard-nav">
           <button type="button" id="back-btn" class="secondary hidden" onclick="prevStep()">Back</button>
-          <div style="margin-left:auto; display:flex; gap:8px;">
+          <div style="margin-left:auto; display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px;">
             <button type="button" id="next-btn" onclick="nextStep()">Next</button>
-            <button type="submit" id="submit-btn" class="hidden">Submit</button>
+            <button type="button" id="save-draft-btn" class="secondary hidden" onclick="saveDraftFromForm('save-draft-btn')">Save Draft (Offline Queue)</button>
+            <button type="submit" id="submit-btn" class="hidden">Submit Record</button>
           </div>
         </div>
       </form>
@@ -480,6 +516,8 @@
   <span>© 2026 NCFG Organic Demo Farm. All rights reserved.</span>
   <span>Developed by: jhustinkalule@gmail.com</span>
 </footer>
+
+<div id="app-toast" class="app-toast hidden" role="status" aria-live="polite"></div>
 
 <!-- PASSWORD RESET INFORMATION MODAL -->
 <div id="forgot-password-modal" class="modal-backdrop hidden">
@@ -640,6 +678,8 @@
   const SUPABASE_ANON_KEY = "sb_publishable_CaJ83iT6x1RCQHKuHsoHfA_ZpfXPbaI";
   const WORKER_EMAIL_DOMAIN = "@workers.ncfg.local";
   const IDLE_TIMEOUT_MS = 10 * 60 * 1000;
+  const OFFLINE_DB_NAME = "ncfg-offline-records";
+  const OFFLINE_DRAFTS_STORE = "ncfg_offline_drafts";
 
   const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -649,7 +689,137 @@
   let allRecords = [];
   let allUsers = [];
   let currentStep = 0;
+  let draftDatabasePromise = null;
+  let offlineDrafts = [];
+  let submittingDrafts = false;
+  let toastTimeoutId = null;
   const totalSteps = 8;
+
+  function openOfflineDraftDatabase() {
+    if (!window.indexedDB) return Promise.reject(new Error("This browser does not support offline draft storage."));
+    if (!draftDatabasePromise) {
+      draftDatabasePromise = new Promise((resolve, reject) => {
+        const request = window.indexedDB.open(OFFLINE_DB_NAME, 1);
+        request.onupgradeneeded = () => {
+          const database = request.result;
+          if (!database.objectStoreNames.contains(OFFLINE_DRAFTS_STORE)) {
+            database.createObjectStore(OFFLINE_DRAFTS_STORE, { keyPath: "id" });
+          }
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error("Could not open offline draft storage."));
+        request.onblocked = () => reject(new Error("Offline draft storage is blocked by another tab."));
+      }).catch(error => {
+        draftDatabasePromise = null;
+        throw error;
+      });
+    }
+    return draftDatabasePromise;
+  }
+
+  async function runDraftTransaction(mode, operation) {
+    const database = await openOfflineDraftDatabase();
+    return new Promise((resolve, reject) => {
+      const transaction = database.transaction(OFFLINE_DRAFTS_STORE, mode);
+      let result;
+      operation(transaction.objectStore(OFFLINE_DRAFTS_STORE), value => { result = value; });
+      transaction.oncomplete = () => resolve(result);
+      transaction.onerror = () => reject(transaction.error || new Error("Offline draft storage transaction failed."));
+      transaction.onabort = () => reject(transaction.error || new Error("Offline draft storage transaction was aborted."));
+    });
+  }
+
+  function getAllOfflineDrafts() {
+    return runDraftTransaction("readonly", (store, setResult) => {
+      const request = store.getAll();
+      request.onsuccess = () => setResult(request.result || []);
+    });
+  }
+
+  function putOfflineDraft(draft) {
+    return runDraftTransaction("readwrite", store => store.put(draft));
+  }
+
+  function deleteOfflineDraft(id) {
+    return runDraftTransaction("readwrite", store => store.delete(id));
+  }
+
+  function showToast(message, isError = false) {
+    const toast = document.getElementById("app-toast");
+    toast.textContent = message;
+    toast.classList.toggle("error", isError);
+    toast.classList.remove("hidden");
+    clearTimeout(toastTimeoutId);
+    toastTimeoutId = setTimeout(() => toast.classList.add("hidden"), 5000);
+  }
+
+  function getDraftsForCurrentUser(drafts) {
+    const userId = String(currentUser?.id || "");
+    const email = String(currentUser?.email || "").toLowerCase();
+    return drafts
+      .filter(draft => (userId && draft.submitted_by_id === userId) ||
+        (email && String(draft.submitted_by || "").toLowerCase() === email))
+      .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+  }
+
+  async function refreshOfflineDrafts() {
+    offlineDrafts = getDraftsForCurrentUser(await getAllOfflineDrafts());
+    renderOfflineDrafts();
+  }
+
+  function renderOfflineDrafts() {
+    const list = document.getElementById("offline-drafts-list");
+    const count = offlineDrafts.length;
+    document.getElementById("offline-drafts-count").textContent = `Saved offline: ${count}`;
+    document.getElementById("submit-saved-btn").textContent = `Submit All Saved (${count})`;
+    list.replaceChildren();
+
+    if (!count) {
+      const emptyItem = document.createElement("li");
+      emptyItem.textContent = "No saved records.";
+      list.appendChild(emptyItem);
+    } else {
+      offlineDrafts.forEach(draft => {
+        const item = document.createElement("li");
+        item.className = "offline-draft-item";
+        const name = document.createElement("span");
+        name.className = "offline-draft-name";
+        name.textContent = `${draft.asset_name || "Unnamed asset"} — ${draft.category || "Uncategorized"} (${draft.record_date || "No date"})`;
+        const removeButton = document.createElement("button");
+        removeButton.type = "button";
+        removeButton.className = "offline-draft-remove";
+        removeButton.textContent = "Remove";
+        removeButton.setAttribute("aria-label", `Remove saved draft ${draft.asset_name || "Unnamed asset"}`);
+        removeButton.addEventListener("click", () => removeOfflineDraft(draft.id));
+        item.append(name, removeButton);
+        list.appendChild(item);
+      });
+    }
+    updateConnectionStatus();
+  }
+
+  function updateConnectionStatus() {
+    const online = navigator.onLine;
+    const tableButton = document.getElementById("nav-table-btn");
+    tableButton.disabled = !online;
+    tableButton.setAttribute("aria-disabled", String(!online));
+    tableButton.title = online ? "" : "Connect to the internet to view the table.";
+    document.getElementById("offline-connection-notice").classList.toggle("hidden", online);
+    document.getElementById("submit-saved-btn").disabled =
+      !online || !offlineDrafts.length || submittingDrafts;
+  }
+
+  async function initializeOfflineDrafts() {
+    try {
+      if (navigator.storage?.persist) {
+        const persisted = await navigator.storage.persist();
+        if (persisted === false) showToast("Browser storage persistence was not granted; keep this device's browser data.", true);
+      }
+      await refreshOfflineDrafts();
+    } catch (error) {
+      showToast(`Could not initialize offline draft storage: ${error.message}`, true);
+    }
+  }
 
   function setTodayDefaultDate() {
     const today = new Date();
@@ -688,6 +858,12 @@
   }
 
   function switchPage(page) {
+    if (page === "table" && !navigator.onLine) {
+      updateConnectionStatus();
+      showToast("Connect to the internet to submit saved records and view the table.", true);
+      return;
+    }
+
     document.getElementById("form-msg").className = "msg";
     document.getElementById("table-msg").className = "msg";
 
@@ -792,6 +968,7 @@
     document.getElementById("back-btn").classList.toggle("hidden", currentStep === 0);
     const isLast = currentStep === totalSteps - 1;
     document.getElementById("next-btn").classList.toggle("hidden", isLast);
+    document.getElementById("save-draft-btn").classList.toggle("hidden", !isLast);
     document.getElementById("submit-btn").classList.toggle("hidden", !isLast);
   }
 
@@ -813,6 +990,10 @@
 
   async function loginWorker(e) {
     e.preventDefault();
+    if (!navigator.onLine) {
+      showMsg("auth-msg", "Connect to the internet to sign in.", "error");
+      return;
+    }
     const btn = document.getElementById("worker-login-btn");
     setButtonLoading(btn, true, "Signing in...");
     try {
@@ -841,6 +1022,10 @@
 
   async function signupWorker(e) {
     e.preventDefault();
+    if (!navigator.onLine) {
+      showMsg("auth-msg", "Connect to the internet to create an account.", "error");
+      return;
+    }
     const btn = document.getElementById("worker-signup-btn");
     setButtonLoading(btn, true, "Creating account...");
     try {
@@ -877,6 +1062,10 @@
 
   async function loginAdmin(e) {
     e.preventDefault();
+    if (!navigator.onLine) {
+      showMsg("auth-msg", "Connect to the internet to sign in.", "error");
+      return;
+    }
     const btn = document.getElementById("admin-login-btn");
     setButtonLoading(btn, true, "Signing in...");
     try {
@@ -973,6 +1162,12 @@
     }
     isAdmin = role === "admin";
 
+    try {
+      await refreshOfflineDrafts();
+    } catch (draftError) {
+      showToast(`Could not load offline drafts: ${draftError.message}`, true);
+    }
+
     document.getElementById("auth-view").classList.add("hidden");
     document.getElementById("app-container").classList.remove("hidden");
     document.getElementById("user-controls").classList.remove("hidden");
@@ -990,16 +1185,175 @@
     resetIdleTimer();
   }
 
-  async function handleWizardSubmit(e) {
-    e.preventDefault();
-    // Validate all steps before saving
+  function validateEntireForm() {
     for (let i = 0; i < totalSteps; i++) {
       if (!validateStep(i)) {
         currentStep = i;
         updateWizardUI();
-        return;
+        return false;
       }
     }
+    return true;
+  }
+
+  function resetRecordForm() {
+    document.getElementById("wizard-form").reset();
+    setTodayDefaultDate();
+    currentStep = 0;
+    updateWizardUI();
+  }
+
+  async function saveDraftFromForm(buttonId) {
+    if (!validateEntireForm()) return;
+
+    const imageFile = document.getElementById("record-image").files[0] || null;
+    if (imageFile && !imageFile.type.startsWith("image/")) {
+      showMsg("form-msg", "Please select a valid image file.", "error");
+      return;
+    }
+
+    const button = document.getElementById(buttonId);
+    setButtonLoading(button, true, "Saving draft...");
+    try {
+      if (!currentUser) throw new Error("Sign in online before saving offline drafts.");
+      if (!window.crypto || typeof window.crypto.randomUUID !== "function") {
+        throw new Error("This browser cannot generate secure offline draft IDs.");
+      }
+
+      await putOfflineDraft({
+        id: window.crypto.randomUUID(),
+        record_date: document.getElementById("record_date").value,
+        asset_name: document.getElementById("asset_name").value.trim(),
+        category: document.getElementById("category_of_asset").value.trim(),
+        quantity: document.getElementById("quantity").value.trim(),
+        source_of_funds: document.getElementById("source_of_funds").value,
+        purpose: document.getElementById("purpose").value.trim(),
+        in_charge: document.getElementById("in_charge").value.trim(),
+        submitted_by: currentUser.email,
+        submitted_by_id: currentUser.id,
+        image: imageFile,
+        imageName: imageFile?.name || "",
+        imageType: imageFile?.type || "",
+        createdAt: new Date().toISOString()
+      });
+      await refreshOfflineDrafts();
+      resetRecordForm();
+      showToast("Record saved to the offline queue.");
+    } catch (error) {
+      showMsg("form-msg", `Could not save offline draft: ${error.message}`, "error");
+    } finally {
+      setButtonLoading(button, false);
+    }
+  }
+
+  async function removeOfflineDraft(id) {
+    const draft = offlineDrafts.find(item => item.id === id);
+    if (!draft || !confirm(`Remove the saved draft "${draft.asset_name || "Unnamed asset"}"?`)) return;
+    try {
+      await deleteOfflineDraft(id);
+      offlineDrafts = offlineDrafts.filter(item => item.id !== id);
+      renderOfflineDrafts();
+      showToast("Saved draft removed.");
+    } catch (error) {
+      showToast(`Could not remove saved draft: ${error.message}`, true);
+    }
+  }
+
+  async function submitAllSavedDrafts() {
+    if (!navigator.onLine) {
+      updateConnectionStatus();
+      showToast("Connect to the internet to submit saved records and view the table.", true);
+      return;
+    }
+    if (!currentUser || !offlineDrafts.length || submittingDrafts) return;
+
+    submittingDrafts = true;
+    updateConnectionStatus();
+    const drafts = [...offlineDrafts];
+    let submittedCount = 0;
+    const failures = [];
+
+    for (const draft of drafts) {
+      if (!navigator.onLine) {
+        failures.push("Connection lost; remaining drafts are still saved on this device.");
+        break;
+      }
+
+      try {
+        const { data: existingRecord, error: lookupError } = await db
+          .from("input_records")
+          .select("id")
+          .eq("id", draft.id)
+          .maybeSingle();
+        if (lookupError) throw lookupError;
+
+        if (!existingRecord) {
+          let imageUrl;
+          if (draft.image) {
+            const extension = /\.(\w{1,8})$/.exec(draft.imageName || "")?.[1];
+            const objectName = `${draft.id}.${extension || "bin"}`;
+            const { error: uploadError } = await db.storage
+              .from("record-images")
+              .upload(objectName, draft.image, {
+                upsert: true,
+                contentType: draft.imageType || draft.image.type || "application/octet-stream"
+              });
+            if (uploadError) throw uploadError;
+            imageUrl = db.storage.from("record-images").getPublicUrl(objectName).data.publicUrl;
+          }
+
+          const payload = {
+            id: draft.id,
+            record_date: draft.record_date,
+            asset_name: draft.asset_name,
+            category: draft.category,
+            quantity: draft.quantity,
+            source_of_funds: draft.source_of_funds,
+            purpose: draft.purpose,
+            in_charge: draft.in_charge,
+            submitted_by: draft.submitted_by
+          };
+          if (imageUrl) payload.image_url = imageUrl;
+
+          const { error: insertError } = await db.from("input_records").insert([payload]);
+          if (insertError) {
+            const { data: confirmedRecord, error: confirmError } = await db
+              .from("input_records")
+              .select("id")
+              .eq("id", draft.id)
+              .maybeSingle();
+            if (confirmError || !confirmedRecord) throw insertError;
+          }
+        }
+
+        await deleteOfflineDraft(draft.id);
+        submittedCount++;
+        offlineDrafts = offlineDrafts.filter(item => item.id !== draft.id);
+        renderOfflineDrafts();
+      } catch (error) {
+        failures.push(`${draft.asset_name || "Unnamed asset"}: ${error.message}`);
+      }
+    }
+
+    submittingDrafts = false;
+    updateConnectionStatus();
+    if (failures.length) {
+      const summary = submittedCount
+        ? `Submitted ${submittedCount} records successfully; ${offlineDrafts.length} remain queued.`
+        : `No records were submitted; ${offlineDrafts.length} remain queued.`;
+      showToast(`${summary} ${failures[0]}`, true);
+    } else {
+      showToast(`Submitted ${submittedCount} records successfully.`);
+    }
+  }
+
+  async function handleWizardSubmit(e) {
+    e.preventDefault();
+    if (!navigator.onLine) {
+      await saveDraftFromForm("submit-btn");
+      return;
+    }
+    if (!validateEntireForm()) return;
 
     const btn = document.getElementById("submit-btn");
     btn.disabled = true;
@@ -1040,10 +1394,7 @@
       return;
     }
 
-    document.getElementById("wizard-form").reset();
-    setTodayDefaultDate();
-    currentStep = 0;
-    updateWizardUI();
+    resetRecordForm();
 
     // Move cleanly to the separate Records Table view after submission
     switchPage("table");
@@ -1051,6 +1402,12 @@
   }
 
   async function loadRecords() {
+    if (!navigator.onLine) {
+      updateConnectionStatus();
+      showToast("Connect to the internet to submit saved records and view the table.", true);
+      return;
+    }
+
     const { data, error } = await db
       .from("input_records")
       .select("*")
@@ -1391,33 +1748,102 @@
   }
 
   async function shareRecords() {
-    const rows = getFilteredRecords();
-    const recordSummary = rows.length
-      ? rows.map((record, index) => [
-          `${index + 1}. ${record.asset_name || "Unnamed asset"} — ${record.category || "Uncategorized"}`,
-          `Quantity: ${record.quantity || "—"} | Source: ${record.source_of_funds || "—"}`,
-          `Purpose: ${record.purpose || "—"} | In-charge: ${record.in_charge || "—"} | Date: ${record.record_date || "—"}`
-        ].join("\n")).join("\n\n")
-      : "No records match the current filters.";
-    const title = "NCFG Organic Demo Farm — Records";
-    const text = `${title}\nVisible records: ${rows.length}\n\n${recordSummary}`;
+    const title = "NCFG Organic Demo Farm Assets Records";
+    const date = new Date().toISOString().slice(0, 10);
+    const filename = `NCFG-Records-${date}.pdf`;
+    const table = document.getElementById("records-table");
 
-    if (typeof navigator.share === "function") {
-      try {
-        await navigator.share({ title, text });
-      } catch (error) {
-        if (error.name !== "AbortError") {
-          showMsg("table-msg", `Could not share records: ${error.message}`, "error");
-        }
-      }
+    if (typeof window.html2pdf !== "function") {
+      showMsg("table-msg", "Could not create the PDF. Please check your internet connection and try again.", "error");
       return;
     }
 
-    document.getElementById("share-whatsapp-link").href =
-      `https://wa.me/?text=${encodeURIComponent(text)}`;
-    document.getElementById("share-email-link").href =
-      `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(text)}`;
-    document.getElementById("share-modal").classList.remove("hidden");
+    const sheet = document.createElement("div");
+    sheet.id = "pdf-export-container";
+    sheet.style.cssText = "position:fixed;left:-10000px;top:0;width:281mm;padding:0;background:#fff;color:#1f2933;";
+
+    const styles = document.createElement("style");
+    styles.textContent = `
+      #pdf-export-container { font-family: Arial, sans-serif; }
+      #pdf-export-container h1 { margin: 0 0 4mm; color: #1f5e28; font-size: 18pt; }
+      #pdf-export-container p { margin: 0 0 5mm; color: #475569; font-size: 9pt; }
+      #pdf-export-container table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 8pt; }
+      #pdf-export-container th, #pdf-export-container td { border: 1px solid #cbd5e1; padding: 2mm 1.5mm; text-align: left; vertical-align: middle; overflow-wrap: anywhere; }
+      #pdf-export-container th { background: #1f5e28; color: #fff; font-weight: 700; }
+      #pdf-export-container th:nth-child(1) { width: 13%; }
+      #pdf-export-container th:nth-child(2) { width: 13%; }
+      #pdf-export-container th:nth-child(3) { width: 7%; }
+      #pdf-export-container th:nth-child(4) { width: 10%; }
+      #pdf-export-container th:nth-child(5) { width: 14%; }
+      #pdf-export-container th:nth-child(6) { width: 10%; }
+      #pdf-export-container th:nth-child(7) { width: 9%; }
+      #pdf-export-container th:nth-child(8) { width: 11%; }
+      #pdf-export-container th:nth-child(9) { width: 13%; }
+      #pdf-export-container .print-thumb { display: block; width: 25mm; max-width: 100%; height: 18mm; object-fit: cover; }
+      #pdf-export-container tr { break-inside: avoid; page-break-inside: avoid; }
+    `;
+    sheet.appendChild(styles);
+
+    const heading = document.createElement("h1");
+    heading.textContent = title;
+    const subheading = document.createElement("p");
+    subheading.textContent = `Visible records: ${getFilteredRecords().length} | Generated: ${date}`;
+    sheet.append(heading, subheading);
+
+    const tableClone = table.cloneNode(true);
+    tableClone.removeAttribute("id");
+    tableClone.querySelectorAll("th#action-col, td.actions-cell").forEach(cell => cell.remove());
+    tableClone.querySelectorAll(".image-open-link").forEach(button => button.remove());
+    tableClone.querySelectorAll("td[colspan]").forEach(cell => {
+      if (Number(cell.getAttribute("colspan")) > 9) cell.setAttribute("colspan", "9");
+    });
+    tableClone.querySelectorAll(".print-thumb").forEach(image => {
+      image.style.display = "block";
+      image.style.width = "25mm";
+      image.style.height = "18mm";
+      image.style.objectFit = "cover";
+    });
+    sheet.appendChild(tableClone);
+    document.body.appendChild(sheet);
+
+    try {
+      const pdf = await window.html2pdf()
+        .set({
+          margin: 8,
+          filename,
+          image: { type: "jpeg", quality: 0.95 },
+          html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff" },
+          jsPDF: { unit: "mm", format: "a4", orientation: "landscape" },
+          pagebreak: { mode: ["css", "legacy"], avoid: ["tr"] }
+        })
+        .from(sheet)
+        .toPdf()
+        .get("pdf");
+      const pdfBlob = pdf.output("blob");
+      const pdfFile = new File([pdfBlob], filename, { type: "application/pdf" });
+
+      if (navigator.canShare && navigator.canShare({ files: [pdfFile] }) &&
+          typeof navigator.share === "function") {
+        await navigator.share({ title, files: [pdfFile] });
+        return;
+      }
+
+      const url = URL.createObjectURL(pdfBlob);
+      const downloadLink = document.createElement("a");
+      downloadLink.href = url;
+      downloadLink.download = filename;
+      document.body.appendChild(downloadLink);
+      downloadLink.click();
+      downloadLink.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      alert("PDF downloaded — attach it in WhatsApp or Email.");
+    } catch (error) {
+      if (error.name !== "AbortError") {
+        showMsg("table-msg", `Could not create or share the PDF: ${error.message}`, "error");
+      }
+    } finally {
+      sheet.remove();
+    }
   }
 
   function closeShareModal() {
@@ -1543,6 +1969,24 @@
     });
   }
 
+  window.addEventListener("online", async () => {
+    updateConnectionStatus();
+    try {
+      await refreshOfflineDrafts();
+    } catch (error) {
+      showToast(`Could not refresh offline drafts: ${error.message}`, true);
+    }
+  });
+
+  window.addEventListener("offline", () => {
+    updateConnectionStatus();
+    if (!document.getElementById("table-view").classList.contains("hidden")) {
+      switchPage("form");
+    }
+  });
+
+  updateConnectionStatus();
+  initializeOfflineDrafts();
   initSession();
 </script>
 </body>
