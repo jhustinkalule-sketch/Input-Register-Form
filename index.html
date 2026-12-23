@@ -466,7 +466,7 @@
         </div>
       </div>
 
-      <div class="table-wrap">
+      <div id="records-table-wrapper" class="table-wrap">
         <table id="records-table">
           <thead>
             <tr>
@@ -1751,68 +1751,122 @@
     const title = "NCFG Organic Demo Farm Assets Records";
     const date = new Date().toISOString().slice(0, 10);
     const filename = `NCFG-Records-${date}.pdf`;
-    const table = document.getElementById("records-table");
 
     if (typeof window.html2pdf !== "function") {
-      showMsg("table-msg", "Could not create the PDF. Please check your internet connection and try again.", "error");
+      showToast("Could not create the PDF. Please check your internet connection and try again.", true);
       return;
     }
 
-    const sheet = document.createElement("div");
-    sheet.id = "pdf-export-container";
-    sheet.style.cssText = "position:fixed;left:-10000px;top:0;width:281mm;padding:0;background:#fff;color:#1f2933;";
-
-    const styles = document.createElement("style");
-    styles.textContent = `
-      #pdf-export-container { font-family: Arial, sans-serif; }
-      #pdf-export-container h1 { margin: 0 0 4mm; color: #1f5e28; font-size: 18pt; }
-      #pdf-export-container p { margin: 0 0 5mm; color: #475569; font-size: 9pt; }
-      #pdf-export-container table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 8pt; }
-      #pdf-export-container th, #pdf-export-container td { border: 1px solid #cbd5e1; padding: 2mm 1.5mm; text-align: left; vertical-align: middle; overflow-wrap: anywhere; }
-      #pdf-export-container th { background: #1f5e28; color: #fff; font-weight: 700; }
-      #pdf-export-container th:nth-child(1) { width: 13%; }
-      #pdf-export-container th:nth-child(2) { width: 13%; }
-      #pdf-export-container th:nth-child(3) { width: 7%; }
-      #pdf-export-container th:nth-child(4) { width: 10%; }
-      #pdf-export-container th:nth-child(5) { width: 14%; }
-      #pdf-export-container th:nth-child(6) { width: 10%; }
-      #pdf-export-container th:nth-child(7) { width: 9%; }
-      #pdf-export-container th:nth-child(8) { width: 11%; }
-      #pdf-export-container th:nth-child(9) { width: 13%; }
-      #pdf-export-container .print-thumb { display: block; width: 25mm; max-width: 100%; height: 18mm; object-fit: cover; }
-      #pdf-export-container tr { break-inside: avoid; page-break-inside: avoid; }
-    `;
-    sheet.appendChild(styles);
-
-    const heading = document.createElement("h1");
-    heading.textContent = title;
-    const subheading = document.createElement("p");
-    subheading.textContent = `Visible records: ${getFilteredRecords().length} | Generated: ${date}`;
-    sheet.append(heading, subheading);
-
-    const tableClone = table.cloneNode(true);
-    tableClone.removeAttribute("id");
-    tableClone.querySelectorAll("th#action-col, td.actions-cell").forEach(cell => cell.remove());
-    tableClone.querySelectorAll(".image-open-link").forEach(button => button.remove());
-    tableClone.querySelectorAll("td[colspan]").forEach(cell => {
-      if (Number(cell.getAttribute("colspan")) > 9) cell.setAttribute("colspan", "9");
-    });
-    tableClone.querySelectorAll(".print-thumb").forEach(image => {
-      image.style.display = "block";
-      image.style.width = "25mm";
-      image.style.height = "18mm";
-      image.style.objectFit = "cover";
-    });
-    sheet.appendChild(tableClone);
-    document.body.appendChild(sheet);
-
+    const tableView = document.getElementById("table-view");
+    const wasTableViewHidden = tableView.classList.contains("hidden");
+    let sheet = null;
     try {
+      if (wasTableViewHidden) tableView.classList.remove("hidden");
+      renderTable();
+
+      const table = document.querySelector("#records-table-wrapper > table#records-table");
+      if (!table) throw new Error("The Records Input Table could not be found.");
+
+      const rows = getFilteredRecords();
+      if (!rows.length) {
+        showToast("There are no records to export.", true);
+        return;
+      }
+
+      sheet = document.createElement("div");
+      sheet.id = "pdf-export-container";
+      sheet.style.cssText = "position:fixed;left:0;top:0;width:1120px;padding:0;background:#fff;color:#1f2933;z-index:99999;opacity:0.01;pointer-events:none;";
+
+      const styles = document.createElement("style");
+      styles.textContent = `
+        #pdf-export-container { font-family: Arial, sans-serif; }
+        #pdf-export-container h1 { margin: 0 0 4mm; color: #1f5e28; font-size: 18pt; }
+        #pdf-export-container p { margin: 0 0 5mm; color: #475569; font-size: 9pt; }
+        #pdf-export-container table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 8pt; }
+        #pdf-export-container th, #pdf-export-container td { border: 1px solid #cbd5e1; padding: 2mm 1.5mm; text-align: left; vertical-align: middle; overflow-wrap: anywhere; }
+        #pdf-export-container th { background: #1f5e28; color: #fff; font-weight: 700; }
+        #pdf-export-container th:nth-child(1) { width: 13%; }
+        #pdf-export-container th:nth-child(2) { width: 13%; }
+        #pdf-export-container th:nth-child(3) { width: 7%; }
+        #pdf-export-container th:nth-child(4) { width: 10%; }
+        #pdf-export-container th:nth-child(5) { width: 14%; }
+        #pdf-export-container th:nth-child(6) { width: 10%; }
+        #pdf-export-container th:nth-child(7) { width: 9%; }
+        #pdf-export-container th:nth-child(8) { width: 11%; }
+        #pdf-export-container th:nth-child(9) { width: 13%; }
+        #pdf-export-container .print-thumb { display: block; width: 25mm; max-width: 100%; height: 18mm; object-fit: cover; }
+        #pdf-export-container tr { break-inside: avoid; page-break-inside: avoid; }
+      `;
+      sheet.appendChild(styles);
+
+      const heading = document.createElement("h1");
+      heading.textContent = title;
+      const subheading = document.createElement("p");
+      subheading.textContent = `Visible records: ${rows.length} | Generated: ${date}`;
+      sheet.append(heading, subheading);
+
+      const tableClone = table.cloneNode(true);
+      tableClone.removeAttribute("id");
+      tableClone.querySelectorAll("th.actions-column, td.actions-cell, .user-management-panel, #manage-users-card").forEach(element => element.remove());
+      tableClone.querySelectorAll(".image-open-link").forEach(button => button.remove());
+      tableClone.querySelectorAll("td[colspan]").forEach(cell => {
+        if (Number(cell.getAttribute("colspan")) > 9) cell.setAttribute("colspan", "9");
+      });
+      const imageSources = Array.from(tableClone.querySelectorAll(".print-thumb")).map(image => {
+        const source = image.getAttribute("src");
+        image.crossOrigin = "anonymous";
+        image.removeAttribute("src");
+        image.style.display = "block";
+        image.style.width = "25mm";
+        image.style.height = "18mm";
+        image.style.objectFit = "cover";
+        return { image, source };
+      });
+      sheet.appendChild(tableClone);
+      document.body.appendChild(sheet);
+
+      await Promise.all(imageSources.map(async ({ image, source }) => {
+        if (!source) {
+          image.replaceWith(document.createTextNode("—"));
+          return;
+        }
+
+        image.src = source;
+        try {
+          if (typeof image.decode === "function") {
+            await image.decode();
+          } else {
+            await new Promise((resolve, reject) => {
+              if (image.complete) {
+                image.naturalWidth ? resolve() : reject(new Error("Image failed to load."));
+                return;
+              }
+              image.onload = resolve;
+              image.onerror = () => reject(new Error("Image failed to load."));
+            });
+          }
+          if (!image.naturalWidth) throw new Error("Image failed to load.");
+        } catch {
+          image.replaceWith(document.createTextNode("—"));
+        }
+      }));
+
       const pdf = await window.html2pdf()
         .set({
           margin: 8,
           filename,
           image: { type: "jpeg", quality: 0.95 },
-          html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff" },
+          html2canvas: {
+            scale: 2,
+            useCORS: true,
+            allowTaint: false,
+            backgroundColor: "#ffffff",
+            logging: false,
+            onclone: clonedDocument => {
+              const clonedSheet = clonedDocument.getElementById("pdf-export-container");
+              if (clonedSheet) clonedSheet.style.opacity = "1";
+            }
+          },
           jsPDF: { unit: "mm", format: "a4", orientation: "landscape" },
           pagebreak: { mode: ["css", "legacy"], avoid: ["tr"] }
         })
@@ -1820,6 +1874,7 @@
         .toPdf()
         .get("pdf");
       const pdfBlob = pdf.output("blob");
+      if (!pdfBlob.size) throw new Error("The generated PDF is empty. Please try again.");
       const pdfFile = new File([pdfBlob], filename, { type: "application/pdf" });
 
       if (navigator.canShare && navigator.canShare({ files: [pdfFile] }) &&
@@ -1839,10 +1894,11 @@
       alert("PDF downloaded — attach it in WhatsApp or Email.");
     } catch (error) {
       if (error.name !== "AbortError") {
-        showMsg("table-msg", `Could not create or share the PDF: ${error.message}`, "error");
+        showToast(`Could not create or share the PDF: ${error.message}`, true);
       }
     } finally {
-      sheet.remove();
+      if (sheet) sheet.remove();
+      if (wasTableViewHidden) tableView.classList.add("hidden");
     }
   }
 
